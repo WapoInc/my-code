@@ -5,12 +5,21 @@ umask 077
 
 if [[ $# -gt 0 ]]; then
   if [[ $# -eq 1 && "$1" == "--help" ]]; then
-    printf 'Usage: %s\nConfigure terraform.tfvars, then run interactively to sign in and select an Azure subscription.\n' "$0"
+    printf 'Usage: %s\nConfigure terraform.tfvars, then run interactively to sign in and select an Azure subscription.\nSet RESET_TERRAFORM_STATE=true to review destruction of tracked resources, back up and reset local state, then redeploy.\n' "$0"
     exit 0
   fi
   printf 'Unknown arguments. Usage: %s [--help]\n' "$0" >&2
   exit 1
 fi
+
+RESET_TERRAFORM_STATE="${RESET_TERRAFORM_STATE:-false}"
+case "$RESET_TERRAFORM_STATE" in
+  true|false) ;;
+  *)
+    printf 'RESET_TERRAFORM_STATE must be true or false.\n' >&2
+    exit 1
+    ;;
+esac
 
 for command_name in terraform az; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
@@ -18,6 +27,11 @@ for command_name in terraform az; do
     exit 1
   fi
 done
+
+if [[ "$RESET_TERRAFORM_STATE" == "true" ]] && ! command -v jq >/dev/null 2>&1; then
+  printf 'Required command not found: jq. Install it before resetting state.\n' >&2
+  exit 1
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
@@ -93,6 +107,25 @@ terraform init -input=false
 terraform fmt -check -recursive
 terraform validate
 
+if [[ "$RESET_TERRAFORM_STATE" == "true" ]]; then
+  if [[ "$(terraform workspace show)" != "default" ]]; then
+    printf 'State reset supports only the default Terraform workspace.\n' >&2
+    exit 1
+  fi
+  BACKEND_STATE_FILE="${TF_DATA_DIR:-.terraform}/terraform.tfstate"
+  if [[ -f "$BACKEND_STATE_FILE" ]] && ! jq -e '
+    .backend.type == "local" and
+    ((.backend.config.path // "") == "" or .backend.config.path == "terraform.tfstate")
+  ' "$BACKEND_STATE_FILE" >/dev/null; then
+    printf 'State reset supports only the local backend with the default terraform.tfstate path.\n' >&2
+    exit 1
+  fi
+  if [[ ! -f terraform.tfstate ]]; then
+    printf 'No local terraform.tfstate exists. Run without RESET_TERRAFORM_STATE to deploy a new lab.\n' >&2
+    exit 1
+  fi
+fi
+
 RESOURCE_GROUP_NAME=""
 while [[ -z "$RESOURCE_GROUP_NAME" ]]; do
   if ! read -r -p "Resource group name [${TF_VAR_resource_group_name:-}]: " RESOURCE_GROUP_NAME; then
@@ -158,6 +191,43 @@ fi
 export TF_VAR_admin_password
 
 PLAN_FILE="$(mktemp "$SCRIPT_DIR/.deploy-plan.XXXXXX")"
+if [[ "$RESET_TERRAFORM_STATE" == "true" ]]; then
+  printf '\nWARNING: All resources tracked in this state will be destroyed, including resources in other resource groups. VM data will be lost and connectivity interrupted.\n'
+  printf 'Untracked Azure resources and the existing resource groups will NOT be deleted.\n'
+  terraform plan -destroy \
+    -var="subscription_id=$SELECTED_SUBSCRIPTION_ID" \
+    -var="resource_group_name=$RESOURCE_GROUP_NAME" \
+    -out="$PLAN_FILE"
+  if ! read -r -p "Review the destroy plan above. Type 'destroy-and-redeploy' to proceed, or anything else to cancel: " RESET_CONFIRMATION; then
+    printf '\nNo reset confirmation received. Deployment cancelled; state retained.\n' >&2
+    exit 1
+  fi
+  if [[ "$RESET_CONFIRMATION" != "destroy-and-redeploy" ]]; then
+    printf 'Deployment cancelled. No resources were destroyed and state was retained.\n'
+    exit 0
+  fi
+
+  STATE_BACKUP_DIR="$(mktemp -d "$SCRIPT_DIR/.state-backup.XXXXXX")"
+  cp terraform.tfstate "$STATE_BACKUP_DIR/before-destroy.tfstate"
+  if [[ -f terraform.tfstate.backup ]]; then
+    cp terraform.tfstate.backup "$STATE_BACKUP_DIR/before-destroy.tfstate.backup"
+  fi
+  printf 'Protected state backup: %s\n' "$STATE_BACKUP_DIR"
+  if ! terraform apply -input=false "$PLAN_FILE"; then
+    printf 'Destruction failed. Current state and backups were retained; state was not reset and redeployment was not attempted.\n' >&2
+    exit 1
+  fi
+  if ! jq -e '(.resources | type == "array") and all(.resources[]; .mode == "data")' terraform.tfstate >/dev/null; then
+    printf 'State still contains managed resources or could not be verified. State was not reset; redeployment cancelled.\n' >&2
+    exit 1
+  fi
+  if [[ -f terraform.tfstate.backup ]]; then
+    mv terraform.tfstate.backup "$STATE_BACKUP_DIR/after-destroy.tfstate.backup"
+  fi
+  mv terraform.tfstate "$STATE_BACKUP_DIR/after-destroy.tfstate"
+  printf 'Destruction succeeded and local state was reset. Planning a fresh deployment...\n'
+fi
+
 printf 'Planning deployment into resource group %s...\n' "$RESOURCE_GROUP_NAME"
 terraform plan \
   -var="subscription_id=$SELECTED_SUBSCRIPTION_ID" \

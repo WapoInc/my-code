@@ -86,6 +86,39 @@ is cancelled, or `terraform destroy` is run.
 The private temporary plan is removed on exit, including cancellation or
 failure. Terraform state remains and must be protected.
 
+To intentionally destroy the tracked lab and redeploy from fresh local state:
+
+```sh
+RESET_TERRAFORM_STATE=true ./deploy.sh
+```
+
+This opt-in environment variable defaults to `false` and requires `jq`.
+It supports only the local backend's default `terraform.tfstate` path in the
+default workspace, with an existing state file. The script shows a saved
+destroy plan and requires `destroy-and-redeploy` confirmation. **Every tracked
+resource is in scope, including resources in other resource groups; VM data
+will be lost and gateway connectivity interrupted.** Review the selected
+subscription and the entire destroy plan carefully.
+
+Before applying the destroy plan, the script copies state and any state backup
+into a private, Git-ignored `.state-backup.*` directory. Only after destruction
+succeeds and no managed resources remain does it move the current state files
+into that backup directory, then produce a fresh deployment plan. Redeployment
+still requires the normal `apply` confirmation. If destruction fails, the
+current state is retained and neither reset nor redeployment is attempted.
+Do not run another Terraform process concurrently with this operation.
+
+This does **not** delete resource groups or resources absent from state. Resolve
+untracked gateway/IP dependencies before resetting; remaining untracked
+resources with matching names can also block redeployment. Backups can contain
+passwords and historical VPN keys: keep them protected and do not restore a
+pre-destroy backup after successful destruction as though those resources
+still exist.
+
+Run `bash tests/deploy-reset.sh` on macOS to test the interactive reset flow
+with mocked Azure CLI and Terraform commands in temporary directories. It does
+not access Azure or the lab's state.
+
 ### Manual commands
 
 ```sh
@@ -101,6 +134,31 @@ terraform apply
 Review the plan before approving an apply. This is a new Terraform deployment,
 not an automatic migration of resources already deployed with Bicep; import
 existing resources into state before attempting to manage them here.
+
+### Recovery after changing the target resource group
+
+Selecting another resource group in [deploy.sh](./deploy.sh) reuses the same
+Terraform state. It proposes replacing the tracked resources, not creating an
+independent lab. Review deletions carefully; gateway replacement interrupts
+connectivity. Use separate state for an independent lab.
+
+If an apply fails with `PublicIPAddressCannotBeDeleted`, the public IP is still
+attached to a live resource. For a VPN gateway, delete its connections before
+deleting the gateway, and only then delete the IP. Do not try to detach the
+gateway's required IP or remove the IP from Terraform state to bypass the error.
+If the attached gateway is absent from state, Terraform cannot manage its
+deletion order. Either import it for Terraform management or, when intentionally
+retiring the old lab, explicitly approve and delete the old gateway and its
+connections in Azure.
+
+After the attached gateway has been deleted (or the old resource group has
+already been removed), rerun [deploy.sh](./deploy.sh), select the replacement
+resource group, and review the new plan before typing `apply`. Terraform
+refreshes state during planning and retains successful resources from the
+partial apply. Do not delete the state, reuse an earlier saved plan, or run
+`terraform destroy` against mixed old/new state as a recovery shortcut.
+The opt-in reset above is for intentionally destroying the entire tracked lab,
+not for bypassing deletion failures.
 
 ## Lab considerations
 
