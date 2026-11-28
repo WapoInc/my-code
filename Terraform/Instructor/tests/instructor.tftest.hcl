@@ -188,10 +188,11 @@ run "instructor_topology" {
       one(azurerm_monitor_diagnostic_setting.firewall.enabled_log).category == "AzureFirewallNetworkRule" &&
       azurerm_storage_account.boot_diagnostics.min_tls_version == "TLS1_2" &&
       azurerm_storage_account.boot_diagnostics.https_traffic_only_enabled &&
+      !azurerm_storage_account.boot_diagnostics.shared_access_key_enabled &&
       !azurerm_storage_account.boot_diagnostics.allow_nested_items_to_be_public &&
       azurerm_firewall.this.location == "westeurope"
     )
-    error_message = "Diagnostics, storage security settings, and resource-group location fallback must match the source."
+    error_message = "Diagnostics and location fallback must match the source, and storage must enforce HTTPS, TLS 1.2, no public blobs, and no Shared Key access."
   }
 }
 

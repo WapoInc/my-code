@@ -19,6 +19,12 @@ The boot-diagnostics storage account uses `bootdiag` plus a deterministic
 no native equivalent of Bicep's `uniqueString`, so its name differs.
 Subnet route-table associations are separate Terraform resources.
 
+Shared Key access is disabled on the boot-diagnostics storage account.
+The AzureRM provider uses Microsoft Entra authentication for storage Blob
+and Queue APIs (`storage_use_azuread = true`), including reads during planning.
+This avoids `KeyBasedAuthenticationNotPermitted` errors on accounts where
+Shared Key access is prohibited.
+
 ## Usage
 
 Requires Terraform 1.7 or later, Azure CLI authentication (or AzureRM-supported
@@ -26,6 +32,15 @@ service-principal/workload-identity authentication), an Azure subscription,
 and a region supporting availability zones and `VpnGw1AZ`. Manual Terraform
 commands require an existing resource group; the deployment script can offer
 to create one.
+
+The identity running Terraform must also have storage data-plane permissions,
+such as **Storage Blob Data Contributor** and **Storage Queue Data Contributor**
+on the storage account or an inherited scope. Management-plane Contributor
+alone is not sufficient. For a new account, arrange inherited permissions
+before deployment; for an existing account, grant access before planning.
+Allow time for role assignments to propagate. If Entra-authenticated storage
+requests return `403 AuthorizationPermissionMismatch`, check these permissions
+rather than re-enabling Shared Key access.
 
 ```sh
 cd /Users/vinceresente/MyGithub/my-code/Terraform/Instructor

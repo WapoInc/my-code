@@ -14,6 +14,7 @@ resource "azurerm_storage_account" "boot_diagnostics" {
   account_tier                    = "Standard"
   account_replication_type        = "LRS"
   account_kind                    = "StorageV2"
+  shared_access_key_enabled       = false
   allow_nested_items_to_be_public = false
   min_tls_version                 = "TLS1_2"
   https_traffic_only_enabled      = true
