@@ -27,7 +27,7 @@ cleanup() {
   if [[ -n "$PLAN_FILE" ]]; then
     rm -f -- "$PLAN_FILE"
   fi
-  unset TF_VAR_admin_password TF_VAR_vpn_shared_key
+  unset TF_VAR_admin_password
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -151,18 +151,11 @@ if [[ -z "${TF_VAR_admin_password:-}" ]]; then
   fi
   printf '\n'
 fi
-if [[ -z "${TF_VAR_vpn_shared_key:-}" ]]; then
-  if ! read -r -s -p "VPN pre-shared key: " TF_VAR_vpn_shared_key; then
-    printf '\nCould not read the VPN pre-shared key.\n' >&2
-    exit 1
-  fi
-  printf '\n'
-fi
-if [[ -z "$TF_VAR_admin_password" || -z "$TF_VAR_vpn_shared_key" ]]; then
-  printf 'The VM administrator password and VPN pre-shared key cannot be empty.\n' >&2
+if [[ -z "$TF_VAR_admin_password" ]]; then
+  printf 'The VM administrator password cannot be empty.\n' >&2
   exit 1
 fi
-export TF_VAR_admin_password TF_VAR_vpn_shared_key
+export TF_VAR_admin_password
 
 PLAN_FILE="$(mktemp "$SCRIPT_DIR/.deploy-plan.XXXXXX")"
 printf 'Planning deployment into resource group %s...\n' "$RESOURCE_GROUP_NAME"

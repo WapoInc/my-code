@@ -27,12 +27,6 @@ variable "admin_password" {
   sensitive   = true
 }
 
-variable "vpn_shared_key" {
-  description = "Pre-shared key used by both VPN connections."
-  type        = string
-  sensitive   = true
-}
-
 variable "vpn_gateway_sku" {
   description = "Smallest Azure VPN Gateway SKU that supports availability zones."
   type        = string

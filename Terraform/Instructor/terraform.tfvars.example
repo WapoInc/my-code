@@ -11,5 +11,5 @@ vpn_gateway_sku                 = "VpnGw1AZ"
 log_analytics_workspace_name    = "law-mea-tech-community-day"
 log_analytics_retention_in_days = 30
 
-# Supply admin_password and vpn_shared_key securely through
-# TF_VAR_admin_password and TF_VAR_vpn_shared_key, or Terraform's prompts.
+# Supply admin_password securely through
+# TF_VAR_admin_password or Terraform's prompts.

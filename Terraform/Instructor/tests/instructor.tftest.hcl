@@ -75,7 +75,6 @@ mock_provider "azurerm" {
 variables {
   resource_group_name = "rg-instructor-test"
   admin_password      = "Test-only-not-a-real-password1!"
-  vpn_shared_key      = "test-only-not-a-real-vpn-key"
 }
 
 override_resource {
@@ -158,14 +157,10 @@ run "instructor_topology" {
 
   assert {
     condition = (
-      azurerm_virtual_network_gateway_connection.onprem_to_azure.type == "IPsec" &&
-      azurerm_virtual_network_gateway_connection.azure_to_onprem.type == "IPsec" &&
-      azurerm_virtual_network_gateway_connection.onprem_to_azure.shared_key == var.vpn_shared_key &&
-      azurerm_virtual_network_gateway_connection.azure_to_onprem.shared_key == var.vpn_shared_key &&
       toset(azurerm_local_network_gateway.azure.address_space) == toset(["10.70.0.0/22"]) &&
       toset(azurerm_local_network_gateway.onprem.address_space) == toset(["192.168.0.0/22", "192.168.4.0/22"])
     )
-    error_message = "Reciprocal IPsec connections must share the supplied key and advertise the opposite network."
+    error_message = "The retained local network gateways must advertise the opposite network."
   }
 
   assert {
