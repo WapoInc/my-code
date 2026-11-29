@@ -51,6 +51,12 @@ mock_provider "azurerm" {
     }
   }
 
+  mock_resource "azurerm_network_security_group" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-instructor-test/providers/Microsoft.Network/networkSecurityGroups/onprem-vm-nsg"
+    }
+  }
+
   mock_resource "azurerm_log_analytics_workspace" {
     defaults = {
       id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-instructor-test/providers/Microsoft.OperationalInsights/workspaces/test-workspace"
@@ -75,6 +81,8 @@ mock_provider "azurerm" {
 variables {
   resource_group_name = "rg-instructor-test"
   admin_password      = "Test-only-not-a-real-password1!"
+  vpn_shared_key      = "Test-only-not-a-real-vpn-key!"
+  ssh_source_cidr     = "203.0.113.1/32"
 }
 
 override_resource {
@@ -95,6 +103,64 @@ override_resource {
   target = azurerm_subnet.azure_gateway
   values = {
     id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-instructor-test/providers/Microsoft.Network/virtualNetworks/azure-vnet/subnets/GatewaySubnet"
+  }
+}
+
+override_resource {
+  target = azurerm_virtual_network_gateway.onprem
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-instructor-test/providers/Microsoft.Network/virtualNetworkGateways/onprem-gateway"
+  }
+}
+
+override_resource {
+  target = azurerm_virtual_network_gateway.azure
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-instructor-test/providers/Microsoft.Network/virtualNetworkGateways/azure-gateway"
+  }
+}
+
+override_resource {
+  target = azurerm_local_network_gateway.onprem
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-instructor-test/providers/Microsoft.Network/localNetworkGateways/onprem-local-gateway"
+  }
+}
+
+override_resource {
+  target = azurerm_local_network_gateway.azure
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-instructor-test/providers/Microsoft.Network/localNetworkGateways/azure-local-gateway"
+  }
+}
+
+override_resource {
+  target = azurerm_public_ip.onprem_vm["onprem-vm1"]
+  values = {
+    id         = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-instructor-test/providers/Microsoft.Network/publicIPAddresses/onprem-vm1-pip"
+    ip_address = "203.0.113.11"
+  }
+}
+
+override_resource {
+  target = azurerm_public_ip.onprem_vm["onprem-vm2"]
+  values = {
+    id         = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-instructor-test/providers/Microsoft.Network/publicIPAddresses/onprem-vm2-pip"
+    ip_address = "203.0.113.12"
+  }
+}
+
+override_resource {
+  target = azurerm_network_interface.this["onprem-vm1"]
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-instructor-test/providers/Microsoft.Network/networkInterfaces/onprem-vm1-nic"
+  }
+}
+
+override_resource {
+  target = azurerm_network_interface.this["onprem-vm2"]
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-instructor-test/providers/Microsoft.Network/networkInterfaces/onprem-vm2-nic"
   }
 }
 
@@ -165,6 +231,20 @@ run "instructor_topology" {
 
   assert {
     condition = (
+      azurerm_virtual_network_gateway_connection.onprem_to_azure.type == "IPsec" &&
+      azurerm_virtual_network_gateway_connection.onprem_to_azure.virtual_network_gateway_id == azurerm_virtual_network_gateway.onprem.id &&
+      azurerm_virtual_network_gateway_connection.onprem_to_azure.local_network_gateway_id == azurerm_local_network_gateway.azure.id &&
+      azurerm_virtual_network_gateway_connection.onprem_to_azure.shared_key == var.vpn_shared_key &&
+      azurerm_virtual_network_gateway_connection.azure_to_onprem.type == "IPsec" &&
+      azurerm_virtual_network_gateway_connection.azure_to_onprem.virtual_network_gateway_id == azurerm_virtual_network_gateway.azure.id &&
+      azurerm_virtual_network_gateway_connection.azure_to_onprem.local_network_gateway_id == azurerm_local_network_gateway.onprem.id &&
+      azurerm_virtual_network_gateway_connection.azure_to_onprem.shared_key == var.vpn_shared_key
+    )
+    error_message = "Both reciprocal IPsec connections must target the opposite local gateway and use the supplied PSK."
+  }
+
+  assert {
+    condition = (
       toset(keys(azurerm_linux_virtual_machine.this)) == toset(["onprem-vm1", "onprem-vm2", "azure-vm1"]) &&
       length(azurerm_network_interface.this) == 3 &&
       alltrue([
@@ -178,6 +258,39 @@ run "instructor_topology" {
       ])
     )
     error_message = "The three password-authenticated Ubuntu lab VMs must retain their names, image, and disk tier."
+  }
+
+  assert {
+    condition = (
+      toset(keys(azurerm_public_ip.onprem_vm)) == toset(["onprem-vm1", "onprem-vm2"]) &&
+      alltrue([
+        for name, pip in azurerm_public_ip.onprem_vm :
+        pip.sku == "Standard" && pip.allocation_method == "Static" &&
+        azurerm_network_interface.this[name].ip_configuration[0].public_ip_address_id == pip.id &&
+        output.onpremVmPublicIpAddresses[name] == pip.ip_address
+      ]) &&
+      (azurerm_network_interface.this["azure-vm1"].ip_configuration[0].public_ip_address_id == null ||
+      azurerm_network_interface.this["azure-vm1"].ip_configuration[0].public_ip_address_id == "")
+    )
+    error_message = "Only the two on-prem VMs must receive their own Standard static public IPs, with their addresses exposed in the output."
+  }
+
+  assert {
+    condition = (
+      toset(keys(azurerm_network_interface_security_group_association.onprem_vm)) == toset(["onprem-vm1", "onprem-vm2"]) &&
+      alltrue([
+        for name, association in azurerm_network_interface_security_group_association.onprem_vm :
+        association.network_interface_id == azurerm_network_interface.this[name].id &&
+        association.network_security_group_id == azurerm_network_security_group.onprem_vm.id
+      ]) &&
+      length(azurerm_network_security_group.onprem_vm.security_rule) == 1 &&
+      alltrue([
+        for rule in azurerm_network_security_group.onprem_vm.security_rule :
+        rule.access == "Allow" && rule.direction == "Inbound" && rule.protocol == "Tcp" &&
+        rule.destination_port_range == "22" && rule.source_address_prefix == var.ssh_source_cidr
+      ])
+    )
+    error_message = "SSH must be allowed only from the supplied source CIDR on TCP 22, with the NSG attached only to the two on-prem NICs."
   }
 
   assert {
@@ -227,4 +340,24 @@ run "reject_short_retention" {
   }
 
   expect_failures = [var.log_analytics_retention_in_days]
+}
+
+run "reject_empty_vpn_key" {
+  command = plan
+
+  variables {
+    vpn_shared_key = "   "
+  }
+
+  expect_failures = [var.vpn_shared_key]
+}
+
+run "reject_invalid_ssh_source" {
+  command = plan
+
+  variables {
+    ssh_source_cidr = "not-a-cidr"
+  }
+
+  expect_failures = [var.ssh_source_cidr]
 }

@@ -22,6 +22,21 @@ case "$1 $2" in
 esac
 EOF
 
+cat > "$TEST_DIR/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf 'lookup\n' >> "$TEST_LOOKUPS"
+case "$TEST_MODE" in
+  lookup-failure)
+    printf 'Simulated IP lookup failure.\n' >&2
+    exit 1
+    ;;
+  invalid-detected-source) printf '999.1.2.3\n' ;;
+  invalid-ip-format) printf 'not-an-ip\n' ;;
+  *) printf '203.0.113.2\n' ;;
+esac
+EOF
+
 cat > "$TEST_DIR/bin/terraform" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -30,10 +45,25 @@ case "$1" in
   workspace) printf '%s\n' "${TEST_WORKSPACE:-default}" ;;
   plan)
     kind="deploy"
+    input_enabled=true
     for argument in "$@"; do
       [[ "$argument" != "-destroy" ]] || kind="destroy"
+      [[ "$argument" != "-input=false" ]] || input_enabled=false
     done
     printf 'plan:%s\n' "$kind" >> "$TEST_CALLS"
+    if [[ "$input_enabled" != "false" ]]; then
+      printf 'Unexpected interactive Terraform planning.\n' >&2
+      exit 1
+    fi
+    if [[ "$TEST_MODE" == "source-from-file" ]]; then
+      [[ "${TF_VAR_ssh_source_cidr:-}" == "203.0.113.2/32" ]]
+      grep -q '^ssh_source_cidr = "203.0.113.1/32"$' terraform.tfvars
+    elif [[ "$TEST_MODE" == "detected-source" || "$TEST_MODE" == "detected-destroy-source" ]]; then
+      [[ "${TF_VAR_ssh_source_cidr:-}" == "203.0.113.2/32" ]]
+    elif [[ -z "${TF_VAR_ssh_source_cidr:-}" ]]; then
+      printf 'No value for required variable ssh_source_cidr.\n' >&2
+      exit 1
+    fi
     for argument in "$@"; do
       if [[ "$argument" == -out=* ]]; then
         printf '%s\n' "$kind" > "${argument#-out=}"
@@ -61,9 +91,11 @@ case "$1" in
   *) exit 1 ;;
 esac
 EOF
-chmod +x "$TEST_DIR/bin/az" "$TEST_DIR/bin/terraform"
+chmod +x "$TEST_DIR/bin/az" "$TEST_DIR/bin/terraform" "$TEST_DIR/bin/curl"
 export PATH="$TEST_DIR/bin:$PATH"
 export TF_VAR_admin_password="mock-only"
+export TF_VAR_vpn_shared_key="mock-only-vpn-key"
+export TF_VAR_ssh_source_cidr="203.0.113.1/32"
 unset TF_DATA_DIR TF_WORKSPACE
 
 run_case() {
@@ -74,8 +106,18 @@ run_case() {
   printf '{"resources":[{"mode":"managed","name":"old-lab"}]}\n' > "$fixture/terraform.tfstate"
   cp "$fixture/terraform.tfstate" "$fixture/terraform.tfstate.backup"
   export TEST_CALLS="$fixture/calls" TEST_MODE="$name"
+  export TEST_LOOKUPS="$fixture/lookups"
   : > "$TEST_CALLS"
+  : > "$TEST_LOOKUPS"
   export TEST_WORKSPACE="default"
+  export TF_VAR_ssh_source_cidr="203.0.113.1/32"
+  if [[ "$name" == "source-from-file" ]]; then
+    unset TF_VAR_ssh_source_cidr
+    printf 'ssh_source_cidr = "203.0.113.1/32"\n' > "$fixture/terraform.tfvars"
+  elif [[ "$name" == "detected-source" || "$name" == "detected-destroy-source" ||
+    "$name" == "lookup-failure" || "$name" == "invalid-detected-source" || "$name" == "invalid-ip-format" ]]; then
+    unset TF_VAR_ssh_source_cidr
+  fi
   if [[ "$name" == "remote-backend" ]]; then
     mkdir "$fixture/.terraform"
     printf '{"backend":{"type":"azurerm","config":{}}}\n' > "$fixture/.terraform/terraform.tfstate"
@@ -107,11 +149,11 @@ run_case() {
       [[ -f "${backups[0]}/after-destroy.tfstate" ]]
       [[ -f "${backups[0]}/after-destroy.tfstate.backup" ]]
       ;;
-    default)
+    default|source-from-file|detected-source)
       printf 'plan:deploy\n' > "$fixture/expected"
       cmp "$fixture/expected" "$TEST_CALLS"
       ;;
-    cancelled)
+    cancelled|detected-destroy-source)
       printf 'plan:destroy\n' > "$fixture/expected"
       cmp "$fixture/expected" "$TEST_CALLS"
       ;;
@@ -121,6 +163,22 @@ run_case() {
       ;;
     *) [[ ! -s "$TEST_CALLS" ]] ;;
   esac
+  case "$name" in
+    source-from-file|detected-source|detected-destroy-source)
+      grep -q 'Default SSH source: 203.0.113.2/32' "$fixture/output"
+      [[ "$(cat "$TEST_LOOKUPS")" == "lookup" ]]
+      ;;
+    lookup-failure)
+      grep -q 'Could not detect the SSH source IP' "$fixture/output"
+      [[ "$(cat "$TEST_LOOKUPS")" == "lookup" ]]
+      ;;
+    invalid-detected-source|invalid-ip-format)
+      grep -q 'IP detection returned an invalid IPv4 address' "$fixture/output"
+      [[ "$(cat "$TEST_LOOKUPS")" == "lookup" ]]
+      ;;
+    *) [[ ! -s "$TEST_LOOKUPS" ]] ;;
+  esac
+  ! grep -q 'Trusted SSH source IPv4 CIDR' "$fixture/output"
   if [[ "$name" != "success" ]]; then
     grep -q 'old-lab' "$fixture/terraform.tfstate"
     cmp "$fixture/terraform.tfstate" "$fixture/terraform.tfstate.backup"
@@ -141,3 +199,9 @@ run_case remote-backend true cancel 1
 run_case custom-path true cancel 1
 run_case other-workspace true cancel 1
 run_case invalid-value yes cancel 1
+run_case source-from-file false cancel 0
+run_case detected-source false cancel 0
+run_case detected-destroy-source true cancel 0
+run_case lookup-failure false cancel 1
+run_case invalid-detected-source false cancel 1
+run_case invalid-ip-format false cancel 1

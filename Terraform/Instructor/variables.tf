@@ -27,6 +27,16 @@ variable "admin_password" {
   sensitive   = true
 }
 
+variable "ssh_source_cidr" {
+  description = "Trusted source IPv4 CIDR allowed to SSH to both on-prem VMs."
+  type        = string
+
+  validation {
+    condition     = can(cidrnetmask(var.ssh_source_cidr))
+    error_message = "ssh_source_cidr must be a valid IPv4 CIDR, such as a trusted public IP followed by /32."
+  }
+}
+
 variable "vpn_gateway_sku" {
   description = "Smallest Azure VPN Gateway SKU that supports availability zones."
   type        = string
@@ -35,6 +45,17 @@ variable "vpn_gateway_sku" {
   validation {
     condition     = var.vpn_gateway_sku == "VpnGw1AZ"
     error_message = "The instructor lab requires the VpnGw1AZ SKU."
+  }
+}
+
+variable "vpn_shared_key" {
+  description = "Pre-shared key used by both reciprocal IPsec VPN connections."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = length(trimspace(var.vpn_shared_key)) > 0
+    error_message = "The VPN pre-shared key cannot be empty or whitespace."
   }
 }
 

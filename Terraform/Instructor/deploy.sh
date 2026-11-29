@@ -41,7 +41,7 @@ cleanup() {
   if [[ -n "$PLAN_FILE" ]]; then
     rm -f -- "$PLAN_FILE"
   fi
-  unset TF_VAR_admin_password
+  unset TF_VAR_admin_password TF_VAR_vpn_shared_key
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -190,11 +190,49 @@ if [[ -z "$TF_VAR_admin_password" ]]; then
 fi
 export TF_VAR_admin_password
 
+if [[ -z "${TF_VAR_vpn_shared_key:-}" ]]; then
+  if ! read -r -s -p "VPN pre-shared key (used for both IPsec connections): " TF_VAR_vpn_shared_key; then
+    printf '\nCould not read the VPN pre-shared key.\n' >&2
+    exit 1
+  fi
+  printf '\n'
+fi
+if [[ -z "$TF_VAR_vpn_shared_key" ]]; then
+  printf 'The VPN pre-shared key cannot be empty.\n' >&2
+  exit 1
+fi
+export TF_VAR_vpn_shared_key
+
+if [[ -z "${TF_VAR_ssh_source_cidr:-}" ]]; then
+  if ! command -v curl >/dev/null 2>&1; then
+    printf 'curl is required to detect the SSH source IP. Install it or set TF_VAR_ssh_source_cidr.\n' >&2
+    exit 1
+  fi
+  printf 'Detecting this computer'\''s public IPv4 for SSH access...\n'
+  if ! SSH_SOURCE_IP="$(curl --ipv4 --fail --silent --show-error --max-time 15 https://api.ipify.org)"; then
+    printf 'Could not detect the SSH source IP. Set TF_VAR_ssh_source_cidr to a trusted IPv4 CIDR or retry.\n' >&2
+    exit 1
+  fi
+  if [[ ! "$SSH_SOURCE_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+    printf 'IP detection returned an invalid IPv4 address. Set TF_VAR_ssh_source_cidr or retry.\n' >&2
+    exit 1
+  fi
+  IFS='.' read -r -a SSH_SOURCE_OCTETS <<< "$SSH_SOURCE_IP"
+  for octet in "${SSH_SOURCE_OCTETS[@]}"; do
+    if ((10#$octet > 255)); then
+      printf 'IP detection returned an invalid IPv4 address. Set TF_VAR_ssh_source_cidr or retry.\n' >&2
+      exit 1
+    fi
+  done
+  export TF_VAR_ssh_source_cidr="$SSH_SOURCE_IP/32"
+  printf 'Default SSH source: %s (variable files take precedence).\n' "$TF_VAR_ssh_source_cidr"
+fi
+
 PLAN_FILE="$(mktemp "$SCRIPT_DIR/.deploy-plan.XXXXXX")"
 if [[ "$RESET_TERRAFORM_STATE" == "true" ]]; then
   printf '\nWARNING: All resources tracked in this state will be destroyed, including resources in other resource groups. VM data will be lost and connectivity interrupted.\n'
   printf 'Untracked Azure resources and the existing resource groups will NOT be deleted.\n'
-  terraform plan -destroy \
+  terraform plan -input=false -destroy \
     -var="subscription_id=$SELECTED_SUBSCRIPTION_ID" \
     -var="resource_group_name=$RESOURCE_GROUP_NAME" \
     -out="$PLAN_FILE"
@@ -229,7 +267,7 @@ if [[ "$RESET_TERRAFORM_STATE" == "true" ]]; then
 fi
 
 printf 'Planning deployment into resource group %s...\n' "$RESOURCE_GROUP_NAME"
-terraform plan \
+terraform plan -input=false \
   -var="subscription_id=$SELECTED_SUBSCRIPTION_ID" \
   -var="resource_group_name=$RESOURCE_GROUP_NAME" \
   -out="$PLAN_FILE"

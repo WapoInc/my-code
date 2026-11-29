@@ -278,3 +278,24 @@ resource "azurerm_local_network_gateway" "onprem" {
   depends_on = [azurerm_virtual_network_gateway.onprem]
 }
 
+resource "azurerm_virtual_network_gateway_connection" "onprem_to_azure" {
+  name                       = "onprem-to-azure"
+  resource_group_name        = data.azurerm_resource_group.this.name
+  location                   = local.location
+  type                       = "IPsec"
+  virtual_network_gateway_id = azurerm_virtual_network_gateway.onprem.id
+  local_network_gateway_id   = azurerm_local_network_gateway.azure.id
+  shared_key                 = var.vpn_shared_key
+  tags                       = var.tags
+}
+
+resource "azurerm_virtual_network_gateway_connection" "azure_to_onprem" {
+  name                       = "azure-to-onprem"
+  resource_group_name        = data.azurerm_resource_group.this.name
+  location                   = local.location
+  type                       = "IPsec"
+  virtual_network_gateway_id = azurerm_virtual_network_gateway.azure.id
+  local_network_gateway_id   = azurerm_local_network_gateway.onprem.id
+  shared_key                 = var.vpn_shared_key
+  tags                       = var.tags
+}

@@ -41,3 +41,7 @@ output "azureGatewayPublicIpAddress" {
 output "vpnGatewaySkuName" {
   value = var.vpn_gateway_sku
 }
+
+output "onpremVmPublicIpAddresses" {
+  value = { for name, pip in azurerm_public_ip.onprem_vm : name => pip.ip_address }
+}

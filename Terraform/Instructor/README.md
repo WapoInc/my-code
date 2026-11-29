@@ -10,9 +10,9 @@ firewall logging, route tables, and two
 `VpnGw1AZ` Generation1 gateways with zone-redundant public IPs. All eleven Bicep
 output names are preserved.
 
-The two reciprocal IPsec VPN connections have been removed to eliminate
-VPN pre-shared-key authentication. Both virtual network gateways and local
-network gateways remain, but there is no VPN connectivity between the networks.
+The two reciprocal IPsec VPN connections, `onprem-to-azure` and
+`azure-to-onprem`, connect each virtual network gateway to the opposite local
+network gateway. Both connections use the same sensitive `vpn_shared_key`.
 
 The boot-diagnostics storage account uses `bootdiag` plus a deterministic
 13-character SHA-256 suffix derived from the resource group ID. Terraform has
@@ -52,7 +52,11 @@ cp terraform.tfvars.example terraform.tfvars
 Edit `resource_group_name` in `terraform.tfvars`. Leave `location` unset to use
 the resource group's location, or set it explicitly. Supply `admin_password`
 through secure environment-variable injection (`TF_VAR_admin_password`) or
-interactive prompts. Do not commit passwords.
+interactive prompts. Supply `vpn_shared_key` through `TF_VAR_vpn_shared_key`
+or the deployment script's hidden prompt. Do not commit passwords or VPN keys.
+For manual Terraform commands, set `ssh_source_cidr` to a trusted IPv4 CIDR,
+such as your public IP followed by `/32`, in your local variable file or through
+`TF_VAR_ssh_source_cidr`. The deployment script supplies an automatic default.
 
 ### Deployment script
 
@@ -79,6 +83,21 @@ resources in that group's region, or set it explicitly in your variable file.
 The script then prompts for the VM administrator password without echoing it
 unless `TF_VAR_admin_password` is already supplied. Use that variable or the
 script's prompt for the password, not variable files, which take precedence.
+It also prompts without echoing for the shared VPN key unless
+`TF_VAR_vpn_shared_key` is supplied. Use the same key for both tunnels.
+There are no public-IP or SSH source-IP prompts. When `TF_VAR_ssh_source_cidr`
+is unset or empty, the script uses `curl` to query `https://api.ipify.org` for
+this computer's public IPv4, validates it, and supplies that address as a `/32`
+default. The lookup requires Internet access and exposes the caller's public
+IP to that service. Detection failure or an invalid response stops deployment;
+there is no fallback to allowing the entire Internet.
+Export `TF_VAR_ssh_source_cidr` to skip detection and use a trusted CIDR instead.
+An explicit `ssh_source_cidr` in a variable file overrides the detected default
+according to Terraform's normal variable precedence.
+Both deployment and destroy planning disable Terraform input prompts; a missing
+required variable causes an error without applying changes. Do not use
+`0.0.0.0/0` unless you intentionally want password-based SSH exposed to the
+entire Internet. Update this CIDR when your public IP changes.
 It shows a saved plan and applies that exact plan only after you type
 `apply`. An interactive terminal is required. A resource group created by the
 script is outside Terraform state and is retained if planning fails, deployment
@@ -162,17 +181,21 @@ not for bypassing deletion failures.
 
 ## Lab considerations
 
-- For an existing Terraform-managed deployment, the next plan will propose
-  destroying `onprem-to-azure` and `azure-to-onprem`. Review and apply it to
-  remove the live connections; editing the configuration alone does not
-  change Azure. Remove obsolete `vpn_shared_key` entries from variable files
-  and unset `TF_VAR_vpn_shared_key`. Historical state and saved plans may
-  still contain the old VPN key and must remain protected.
+- For an existing deployment without VPN connections, the next plan creates
+  `onprem-to-azure` and `azure-to-onprem`. Review it before applying. Both
+  connections must have matching keys; check their Azure connection status
+  after provisioning and generate traffic to verify the tunnel data path.
+  Terraform state and saved plans contain the VPN key and must remain protected.
 - Firewall and VPN gateways incur ongoing charges. Gateways may take 30-60
   minutes to provision. Use `terraform destroy` only after reviewing the
   resources to remove; the existing resource group is not managed or deleted.
-- These are private-only VMs, with no public IPs, Bastion, or NSGs added by this
-  conversion. Password authentication is retained for parity with the lab.
+- `onprem-vm1` and `onprem-vm2` each have a Standard static IPv4 public IP,
+  attached to their existing NIC without changing the private address.
+  `terraform output onpremVmPublicIpAddresses` shows both addresses.
+  `azure-vm1` remains private-only. Both on-prem NICs share `onprem-vm-nsg`,
+  which allows inbound TCP 22 from `ssh_source_cidr` only. Other Internet
+  inbound traffic remains denied by the default NSG rules. No Bastion is added.
+  Password authentication is retained for parity with the lab.
 - Sensitive variables are hidden in CLI output, but passwords
   remain in Terraform state. Protect state and saved plans; use a secured
   remote backend for shared use. Local state, variable files, and plans are
