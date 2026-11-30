@@ -21,17 +21,12 @@ case "$RESET_TERRAFORM_STATE" in
     ;;
 esac
 
-for command_name in terraform az; do
+for command_name in terraform az jq; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
     printf 'Required command not found: %s. Install it before running this script.\n' "$command_name" >&2
     exit 1
   fi
 done
-
-if [[ "$RESET_TERRAFORM_STATE" == "true" ]] && ! command -v jq >/dev/null 2>&1; then
-  printf 'Required command not found: jq. Install it before resetting state.\n' >&2
-  exit 1
-fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
@@ -41,7 +36,7 @@ cleanup() {
   if [[ -n "$PLAN_FILE" ]]; then
     rm -f -- "$PLAN_FILE"
   fi
-  unset TF_VAR_admin_password TF_VAR_vpn_shared_key
+  unset TF_VAR_admin_password TF_VAR_vpn_shared_key PREVIOUS_SETTINGS
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -126,7 +121,57 @@ if [[ "$RESET_TERRAFORM_STATE" == "true" ]]; then
   fi
 fi
 
-RESOURCE_GROUP_NAME=""
+if ! PREVIOUS_SETTINGS="$(terraform show -json | jq -ce '
+  def single_value($label):
+    map(select(. != null and . != "")) | unique |
+    if length == 0 then null
+    elif length == 1 then .[0]
+    else error("Previous state has conflicting " + $label + "; supply a consistent deployment state.")
+    end;
+  [.values.root_module.resources[]?] as $resources |
+  [$resources[] | select(.type == "azurerm_linux_virtual_machine" and .name == "this") | .values] as $vms |
+  [$resources[] | select(.type == "azurerm_resource_group" and .name == "this") | .values] as $groups |
+  {
+    has_vms: ($vms | length > 0),
+    subscription_id: ([$groups[], $vms[] | .id | select(. != null) | split("/")[2]] | single_value("subscription IDs")),
+    resource_group_name: ([$groups[].name, $vms[].resource_group_name] | single_value("resource groups")),
+    location: ([$vms[].location] | single_value("VM regions")),
+    admin_username: ([$vms[].admin_username] | single_value("VM administrator usernames")),
+    admin_password: ([$vms[].admin_password] | single_value("VM administrator passwords")),
+    vpn_shared_key: ([$resources[] | select(.type == "azurerm_virtual_network_gateway_connection") | .values.shared_key] | single_value("VPN shared keys"))
+  }
+')"; then
+  printf 'Could not read consistent settings from the selected Terraform state. Deployment cancelled.\n' >&2
+  exit 1
+fi
+
+REUSE_PREVIOUS_SETTINGS="$(jq -r '.has_vms' <<< "$PREVIOUS_SETTINGS")"
+if [[ "$REUSE_PREVIOUS_SETTINGS" == "true" ]]; then
+  PREVIOUS_SUBSCRIPTION_ID="$(jq -r '.subscription_id // empty' <<< "$PREVIOUS_SETTINGS")"
+  if [[ "$PREVIOUS_SUBSCRIPTION_ID" != "$SELECTED_SUBSCRIPTION_ID" ]]; then
+    printf 'The selected Terraform state belongs to a different subscription. Select its subscription or use a separate workspace. Deployment cancelled.\n' >&2
+    exit 1
+  fi
+  export TF_VAR_location="${TF_VAR_location:-$(jq -r '.location // empty' <<< "$PREVIOUS_SETTINGS")}"
+  export TF_VAR_admin_username="${TF_VAR_admin_username:-$(jq -r '.admin_username // empty' <<< "$PREVIOUS_SETTINGS")}"
+  export TF_VAR_admin_password="${TF_VAR_admin_password:-$(jq -r '.admin_password // empty' <<< "$PREVIOUS_SETTINGS")}"
+  export TF_VAR_vpn_shared_key="${TF_VAR_vpn_shared_key:-$(jq -r '.vpn_shared_key // empty' <<< "$PREVIOUS_SETTINGS")}"
+  if [[ -z "$TF_VAR_location" || -z "$TF_VAR_admin_username" ||
+    -z "$TF_VAR_admin_password" || -z "$TF_VAR_vpn_shared_key" ]]; then
+    printf 'Previous state is missing region or credentials. Supply the missing TF_VAR_location, TF_VAR_admin_username, TF_VAR_admin_password or TF_VAR_vpn_shared_key securely. Deployment cancelled.\n' >&2
+    exit 1
+  fi
+  printf 'Reusing the previous VM region, administrator credentials and VPN shared key from the selected state.\n'
+fi
+
+RESOURCE_GROUP_NAME="${TF_VAR_resource_group_name:-}"
+if [[ "$REUSE_PREVIOUS_SETTINGS" == "true" && -z "$RESOURCE_GROUP_NAME" ]]; then
+  RESOURCE_GROUP_NAME="$(jq -r '.resource_group_name // empty' <<< "$PREVIOUS_SETTINGS")"
+  if [[ -z "$RESOURCE_GROUP_NAME" ]]; then
+    printf 'Previous state is missing the resource group name. Set TF_VAR_resource_group_name. Deployment cancelled.\n' >&2
+    exit 1
+  fi
+fi
 while [[ -z "$RESOURCE_GROUP_NAME" ]]; do
   if ! read -r -p "Resource group name [${TF_VAR_resource_group_name:-}]: " RESOURCE_GROUP_NAME; then
     printf '\nNo resource group selected. Deployment cancelled.\n' >&2
@@ -153,7 +198,7 @@ case "$GROUP_EXISTS" in
       printf 'Deployment cancelled. No resource group was created.\n'
       exit 0
     fi
-    RESOURCE_GROUP_LOCATION=""
+    RESOURCE_GROUP_LOCATION="${TF_VAR_location:-}"
     while [[ -z "$RESOURCE_GROUP_LOCATION" ]]; do
       if ! read -r -p "Azure region for the new resource group (for example, westeurope): " RESOURCE_GROUP_LOCATION; then
         printf '\nNo Azure region supplied. Deployment cancelled.\n' >&2
@@ -176,6 +221,12 @@ case "$GROUP_EXISTS" in
     exit 1
     ;;
 esac
+
+RESOURCE_GROUP_PORTAL_NAME="$(jq -rn --arg name "$RESOURCE_GROUP_NAME" '$name | @uri')"
+printf '\nWatch this resource group in Azure Portal:\n'
+printf 'Resources: https://portal.azure.com/#resource/subscriptions/%s/resourceGroups/%s/overview\n' "$SELECTED_SUBSCRIPTION_ID" "$RESOURCE_GROUP_PORTAL_NAME"
+printf 'Activity Log: https://portal.azure.com/#resource/subscriptions/%s/resourceGroups/%s/activitylog\n' "$SELECTED_SUBSCRIPTION_ID" "$RESOURCE_GROUP_PORTAL_NAME"
+printf 'Terraform shows resource creation progress below; it does not create an ARM deployment-history record.\n'
 
 if [[ -z "${TF_VAR_admin_password:-}" ]]; then
   if ! read -r -s -p "VM administrator password: " TF_VAR_admin_password; then
@@ -282,6 +333,7 @@ if [[ "$CONFIRMATION" != "apply" ]]; then
   exit 0
 fi
 
-terraform apply -input=false "$PLAN_FILE"
+printf 'Applying with up to 10 concurrent operations. Both VPN gateways are independent; local network gateways need only their remote public IPs.\n'
+terraform apply -input=false -parallelism=10 "$PLAN_FILE"
 printf '\nDeployment complete. Outputs:\n'
 terraform output

@@ -28,12 +28,12 @@ variable "admin_password" {
 }
 
 variable "ssh_source_cidr" {
-  description = "Trusted source IPv4 CIDR allowed to SSH to both on-prem VMs."
+  description = "Your public IPv4 address followed by /32, allowed to SSH to both on-prem VMs."
   type        = string
 
   validation {
-    condition     = can(cidrnetmask(var.ssh_source_cidr))
-    error_message = "ssh_source_cidr must be a valid IPv4 CIDR, such as a trusted public IP followed by /32."
+    condition     = can(cidrnetmask(var.ssh_source_cidr)) && can(regex("/32$", var.ssh_source_cidr))
+    error_message = "ssh_source_cidr must be a single IPv4 address followed by /32; wider networks and IPv6 are not allowed."
   }
 }
 

@@ -3,6 +3,7 @@ locals {
     onprem-vm1 = { subnet_id = azurerm_subnet.onprem_hub.id, public_ip = true }
     onprem-vm2 = { subnet_id = azurerm_subnet.onprem_subnet_4.id, public_ip = true }
     azure-vm1  = { subnet_id = azurerm_subnet.azure_hub.id, public_ip = false }
+    azure-vm2  = { subnet_id = azurerm_subnet.azure_hub.id, public_ip = false }
   }
 }
 

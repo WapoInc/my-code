@@ -43,6 +43,13 @@ set -euo pipefail
 case "$1" in
   init|fmt|validate) ;;
   workspace) printf '%s\n' "${TEST_WORKSPACE:-default}" ;;
+  show)
+    if [[ -f previous-settings.json ]]; then
+      cat previous-settings.json
+    else
+      printf '{"format_version":"1.0"}\n'
+    fi
+    ;;
   plan)
     kind="deploy"
     input_enabled=true
@@ -54,6 +61,18 @@ case "$1" in
     if [[ "$input_enabled" != "false" ]]; then
       printf 'Unexpected interactive Terraform planning.\n' >&2
       exit 1
+    fi
+    if [[ "$TEST_MODE" == "reuse-settings" || "$TEST_MODE" == "override-settings" ]]; then
+      [[ "$TF_VAR_admin_password" == "previous-test-password" ]]
+      [[ "$TF_VAR_vpn_shared_key" == "previous-test-vpn-key" ]]
+      [[ "$TF_VAR_admin_username" == "previous-admin" ]]
+      if [[ "$TEST_MODE" == "reuse-settings" ]]; then
+        [[ "$TF_VAR_location" == "southafricanorth" ]]
+        [[ " $* " == *" -var=resource_group_name=rg-previous "* ]]
+      else
+        [[ "$TF_VAR_location" == "northeurope" ]]
+        [[ " $* " == *" -var=resource_group_name=rg-override "* ]]
+      fi
     fi
     if [[ "$TEST_MODE" == "source-from-file" ]]; then
       [[ "${TF_VAR_ssh_source_cidr:-}" == "203.0.113.2/32" ]]
@@ -71,7 +90,15 @@ case "$1" in
     done
     ;;
   apply)
-    kind="$(cat "$3")"
+    plan_file=""
+    for argument in "$@"; do
+      case "$argument" in
+        apply|-*) ;;
+        *) plan_file="$argument" ;;
+      esac
+    done
+    [[ -n "$plan_file" ]]
+    kind="$(cat "$plan_file")"
     printf 'apply:%s\n' "$kind" >> "$TEST_CALLS"
     if [[ "$kind" == "destroy" ]]; then
       if [[ "$TEST_MODE" == "destroy-failure" ]]; then
@@ -110,7 +137,61 @@ run_case() {
   : > "$TEST_CALLS"
   : > "$TEST_LOOKUPS"
   export TEST_WORKSPACE="default"
+  unset TF_VAR_resource_group_name TF_VAR_location TF_VAR_admin_username
+  export TF_VAR_admin_password="mock-only"
+  export TF_VAR_vpn_shared_key="mock-only-vpn-key"
   export TF_VAR_ssh_source_cidr="203.0.113.1/32"
+  case "$name" in
+    reuse-settings|override-settings|state-subscription-mismatch|state-missing-password|state-conflicting-password)
+      unset TF_VAR_admin_password TF_VAR_vpn_shared_key
+      cat > "$fixture/previous-settings.json" <<'EOF'
+{
+  "values": {
+    "root_module": {
+      "resources": [
+        {
+          "type": "azurerm_resource_group",
+          "name": "this",
+          "values": {
+            "id": "/subscriptions/test-sub/resourceGroups/rg-previous",
+            "name": "rg-previous"
+          }
+        },
+        {
+          "type": "azurerm_linux_virtual_machine",
+          "name": "this",
+          "values": {
+            "id": "/subscriptions/test-sub/resourceGroups/rg-previous/providers/Microsoft.Compute/virtualMachines/azure-vm1",
+            "resource_group_name": "rg-previous",
+            "location": "southafricanorth",
+            "admin_username": "previous-admin",
+            "admin_password": "previous-test-password"
+          }
+        },
+        {
+          "type": "azurerm_virtual_network_gateway_connection",
+          "name": "onprem_to_azure",
+          "values": {"shared_key": "previous-test-vpn-key"}
+        }
+      ]
+    }
+  }
+}
+EOF
+      if [[ "$name" == "override-settings" ]]; then
+        export TF_VAR_resource_group_name="rg-override" TF_VAR_location="northeurope"
+      elif [[ "$name" == "state-subscription-mismatch" ]]; then
+        jq '(.values.root_module.resources[] | select(.values.id != null) | .values.id) |= sub("test-sub"; "other-sub")' "$fixture/previous-settings.json" > "$fixture/changed.json"
+        mv "$fixture/changed.json" "$fixture/previous-settings.json"
+      elif [[ "$name" == "state-missing-password" ]]; then
+        jq 'del(.values.root_module.resources[1].values.admin_password)' "$fixture/previous-settings.json" > "$fixture/changed.json"
+        mv "$fixture/changed.json" "$fixture/previous-settings.json"
+      elif [[ "$name" == "state-conflicting-password" ]]; then
+        jq '.values.root_module.resources += [(.values.root_module.resources[1] | .values.admin_password = "different-test-password")]' "$fixture/previous-settings.json" > "$fixture/changed.json"
+        mv "$fixture/changed.json" "$fixture/previous-settings.json"
+      fi
+      ;;
+  esac
   if [[ "$name" == "source-from-file" ]]; then
     unset TF_VAR_ssh_source_cidr
     printf 'ssh_source_cidr = "203.0.113.1/32"\n' > "$fixture/terraform.tfvars"
@@ -129,7 +210,13 @@ run_case() {
   fi
 
   local status=0
-  { sleep 1; printf '1\nrg-test\n%s\napply\n' "$confirmation"; sleep 1; } |
+  local input="1\nrg-test\n%s\napply\n"
+  case "$name" in
+    reuse-settings|override-settings|state-subscription-mismatch|state-missing-password|state-conflicting-password)
+      input="1\n%s\n"
+      ;;
+  esac
+  { sleep 1; printf "$input" "$confirmation"; sleep 1; } |
     RESET_TERRAFORM_STATE="$flag" script -q "$fixture/terminal.log" bash "$fixture/deploy.sh" > "$fixture/output" 2>&1 || status=$?
   if [[ "$status" != "$expected_status" ]]; then
     cat "$fixture/output" >&2
@@ -149,7 +236,7 @@ run_case() {
       [[ -f "${backups[0]}/after-destroy.tfstate" ]]
       [[ -f "${backups[0]}/after-destroy.tfstate.backup" ]]
       ;;
-    default|source-from-file|detected-source)
+    default|source-from-file|detected-source|reuse-settings|override-settings)
       printf 'plan:deploy\n' > "$fixture/expected"
       cmp "$fixture/expected" "$TEST_CALLS"
       ;;
@@ -179,6 +266,21 @@ run_case() {
     *) [[ ! -s "$TEST_LOOKUPS" ]] ;;
   esac
   ! grep -q 'Trusted SSH source IPv4 CIDR' "$fixture/output"
+  case "$name" in
+    reuse-settings|override-settings)
+      ! grep -Eq 'Resource group name \[|Azure region for the new resource group|VM administrator password:|VPN pre-shared key \(' "$fixture/output"
+      ;;
+    state-subscription-mismatch)
+      grep -q 'state belongs to a different subscription' "$fixture/output"
+      ;;
+    state-missing-password)
+      grep -q 'Previous state is missing region or credentials' "$fixture/output"
+      ;;
+    state-conflicting-password)
+      grep -q 'Previous state has conflicting VM administrator passwords' "$fixture/output"
+      ;;
+  esac
+  ! grep -Eq 'previous-test-password|previous-test-vpn-key|different-test-password' "$fixture/output"
   if [[ "$name" != "success" ]]; then
     grep -q 'old-lab' "$fixture/terraform.tfstate"
     cmp "$fixture/terraform.tfstate" "$fixture/terraform.tfstate.backup"
@@ -205,3 +307,8 @@ run_case detected-destroy-source true cancel 0
 run_case lookup-failure false cancel 1
 run_case invalid-detected-source false cancel 1
 run_case invalid-ip-format false cancel 1
+run_case reuse-settings false cancel 0
+run_case override-settings false cancel 0
+run_case state-subscription-mismatch false cancel 1
+run_case state-missing-password false cancel 1
+run_case state-conflicting-password false cancel 1

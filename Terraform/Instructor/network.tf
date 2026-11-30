@@ -264,7 +264,6 @@ resource "azurerm_local_network_gateway" "azure" {
   address_space       = ["10.70.0.0/22"]
   tags                = var.tags
 
-  depends_on = [azurerm_virtual_network_gateway.azure]
 }
 
 resource "azurerm_local_network_gateway" "onprem" {
@@ -275,7 +274,6 @@ resource "azurerm_local_network_gateway" "onprem" {
   address_space       = ["192.168.0.0/22", "192.168.4.0/22"]
   tags                = var.tags
 
-  depends_on = [azurerm_virtual_network_gateway.onprem]
 }
 
 resource "azurerm_virtual_network_gateway_connection" "onprem_to_azure" {

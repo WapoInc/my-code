@@ -10,6 +10,10 @@ firewall logging, route tables, and two
 `VpnGw1AZ` Generation1 gateways with zone-redundant public IPs. All eleven Bicep
 output names are preserved.
 
+The lab also adds `azure-vm2` beside `azure-vm1` in the existing Azure hub
+subnet. All four VMs use the same administrator credential variables, Ubuntu
+image, VM size, disk configuration, and boot-diagnostics storage account.
+
 The two reciprocal IPsec VPN connections, `onprem-to-azure` and
 `azure-to-onprem`, connect each virtual network gateway to the opposite local
 network gateway. Both connections use the same sensitive `vpn_shared_key`.
@@ -54,13 +58,13 @@ the resource group's location, or set it explicitly. Supply `admin_password`
 through secure environment-variable injection (`TF_VAR_admin_password`) or
 interactive prompts. Supply `vpn_shared_key` through `TF_VAR_vpn_shared_key`
 or the deployment script's hidden prompt. Do not commit passwords or VPN keys.
-For manual Terraform commands, set `ssh_source_cidr` to a trusted IPv4 CIDR,
-such as your public IP followed by `/32`, in your local variable file or through
+For manual Terraform commands, set `ssh_source_cidr` to your public IPv4
+followed by `/32` in your local variable file or through
 `TF_VAR_ssh_source_cidr`. The deployment script supplies an automatic default.
 
 ### Deployment script
 
-After optionally configuring `terraform.tfvars`, run (Azure CLI and Terraform must be installed):
+After optionally configuring `terraform.tfvars`, run (Azure CLI, Terraform and `jq` must be installed):
 
 ```sh
 ./deploy.sh
@@ -72,18 +76,26 @@ the Azure CLI subscription and exports its subscription and tenant IDs for
 Terraform. The selected subscription is also passed explicitly to the plan,
 overriding any `subscription_id` in variable files or environment variables.
 It then initializes Terraform, checks formatting, and validates the configuration.
-It prompts for a resource group name, using `TF_VAR_resource_group_name` as an
-optional prompt default. This selection overrides `resource_group_name` in
-variable files, so Terraform uses the same group that the script checks.
+For an existing deployment, it reads the selected workspace's state and reuses
+the resource group, VM region, administrator username and password, and VPN
+shared key without prompting for those values. Secrets remain in memory and
+are not printed or written to variable files. Missing or conflicting saved
+settings stop deployment, as does selecting a subscription different from
+the one in state. Explicit `TF_VAR_*` values override reused defaults; variable
+files retain Terraform's usual precedence for region and credentials.
+For a first deployment without VMs in state, it prompts for a resource group
+unless `TF_VAR_resource_group_name` is set. The chosen group overrides
+`resource_group_name` in variable files, so it matches the Azure CLI checks.
 If the group is missing, type `create` to approve creation and enter an Azure
-region such as `westeurope`. The script creates the group in the selected
+region such as `westeurope` if no reused or explicit `TF_VAR_location` exists.
+The script creates the group in the selected
 subscription before planning. Leave Terraform's `location` unset to deploy
 resources in that group's region, or set it explicitly in your variable file.
 
-The script then prompts for the VM administrator password without echoing it
-unless `TF_VAR_admin_password` is already supplied. Use that variable or the
+For a first deployment, the script prompts for the VM administrator password
+without echoing it unless `TF_VAR_admin_password` is supplied. Use that variable or the
 script's prompt for the password, not variable files, which take precedence.
-It also prompts without echoing for the shared VPN key unless
+On a first deployment it also prompts without echoing for the shared VPN key unless
 `TF_VAR_vpn_shared_key` is supplied. Use the same key for both tunnels.
 There are no public-IP or SSH source-IP prompts. When `TF_VAR_ssh_source_cidr`
 is unset or empty, the script uses `curl` to query `https://api.ipify.org` for
@@ -91,19 +103,40 @@ this computer's public IPv4, validates it, and supplies that address as a `/32`
 default. The lookup requires Internet access and exposes the caller's public
 IP to that service. Detection failure or an invalid response stops deployment;
 there is no fallback to allowing the entire Internet.
-Export `TF_VAR_ssh_source_cidr` to skip detection and use a trusted CIDR instead.
+Export `TF_VAR_ssh_source_cidr` to skip detection and use your own public IPv4
+followed by `/32` instead.
 An explicit `ssh_source_cidr` in a variable file overrides the detected default
 according to Terraform's normal variable precedence.
 Both deployment and destroy planning disable Terraform input prompts; a missing
 required variable causes an error without applying changes. Do not use
-`0.0.0.0/0` unless you intentionally want password-based SSH exposed to the
-entire Internet. Update this CIDR when your public IP changes.
+any wider network such as `0.0.0.0/0` or `/24`: Terraform requires a single
+IPv4 `/32` and rejects IPv6. Update this value when your public IP changes.
 It shows a saved plan and applies that exact plan only after you type
 `apply`. An interactive terminal is required. A resource group created by the
 script is outside Terraform state and is retained if planning fails, deployment
 is cancelled, or `terraform destroy` is run.
 The private temporary plan is removed on exit, including cancellation or
 failure. Terraform state remains and must be protected.
+
+### Deployment progress and gateway concurrency
+
+The script prints Azure Portal links to the selected resource group's resources
+and Activity Log. Terraform displays per-resource creation progress in the
+terminal and applies with up to ten concurrent operations.
+
+The two VPN gateways have independent dependency chains and can provision
+concurrently once each gateway's prerequisites are ready. The Azure gateway
+still waits for its GatewaySubnet route-table association to preserve the
+existing routing setup. Both local network gateways can provision concurrently
+as soon as their respective remote public IPs exist; they no longer wait for
+the VPN gateways to finish. VPN connections wait for their own virtual network
+gateway and the corresponding local network gateway.
+
+Individually managed Terraform resources do not produce an Azure
+**Deployments** history entry. The script does not create an empty ARM deployment
+that would misleadingly appear to track them. Tracking every resource in one
+real ARM deployment would require changing resource ownership to an ARM
+template deployment; that conversion is not performed here.
 
 To intentionally destroy the tracked lab and redeploy from fresh local state:
 
@@ -192,7 +225,8 @@ not for bypassing deletion failures.
 - `onprem-vm1` and `onprem-vm2` each have a Standard static IPv4 public IP,
   attached to their existing NIC without changing the private address.
   `terraform output onpremVmPublicIpAddresses` shows both addresses.
-  `azure-vm1` remains private-only. Both on-prem NICs share `onprem-vm-nsg`,
+  `azure-vm1` and `azure-vm2` remain private-only in the Azure hub subnet.
+  Both on-prem NICs share `onprem-vm-nsg`,
   which allows inbound TCP 22 from `ssh_source_cidr` only. Other Internet
   inbound traffic remains denied by the default NSG rules. No Bastion is added.
   Password authentication is retained for parity with the lab.

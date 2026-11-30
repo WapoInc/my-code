@@ -245,11 +245,13 @@ run "instructor_topology" {
 
   assert {
     condition = (
-      toset(keys(azurerm_linux_virtual_machine.this)) == toset(["onprem-vm1", "onprem-vm2", "azure-vm1"]) &&
-      length(azurerm_network_interface.this) == 3 &&
+      toset(keys(azurerm_linux_virtual_machine.this)) == toset(["onprem-vm1", "onprem-vm2", "azure-vm1", "azure-vm2"]) &&
+      length(azurerm_network_interface.this) == 4 &&
       alltrue([
         for vm in azurerm_linux_virtual_machine.this :
         vm.size == "Standard_B2s" && !vm.disable_password_authentication &&
+        vm.admin_username == var.admin_username && vm.admin_password == var.admin_password &&
+        vm.boot_diagnostics[0].storage_account_uri == azurerm_storage_account.boot_diagnostics.primary_blob_endpoint &&
         vm.source_image_reference[0].publisher == "Canonical" &&
         vm.source_image_reference[0].offer == "0001-com-ubuntu-server-jammy" &&
         vm.source_image_reference[0].sku == "22_04-lts-gen2" &&
@@ -257,7 +259,7 @@ run "instructor_topology" {
         vm.os_disk[0].storage_account_type == "Standard_LRS"
       ])
     )
-    error_message = "The three password-authenticated Ubuntu lab VMs must retain their names, image, and disk tier."
+    error_message = "The four Ubuntu lab VMs must use the shared credentials, boot diagnostics, image, size, and disk tier."
   }
 
   assert {
@@ -269,8 +271,13 @@ run "instructor_topology" {
         azurerm_network_interface.this[name].ip_configuration[0].public_ip_address_id == pip.id &&
         output.onpremVmPublicIpAddresses[name] == pip.ip_address
       ]) &&
-      (azurerm_network_interface.this["azure-vm1"].ip_configuration[0].public_ip_address_id == null ||
-      azurerm_network_interface.this["azure-vm1"].ip_configuration[0].public_ip_address_id == "")
+      alltrue([
+        for name in ["azure-vm1", "azure-vm2"] :
+        azurerm_network_interface.this[name].ip_configuration[0].subnet_id == azurerm_subnet.azure_hub.id &&
+        azurerm_linux_virtual_machine.this[name].network_interface_ids == tolist([azurerm_network_interface.this[name].id]) &&
+        (azurerm_network_interface.this[name].ip_configuration[0].public_ip_address_id == null ||
+        azurerm_network_interface.this[name].ip_configuration[0].public_ip_address_id == "")
+      ])
     )
     error_message = "Only the two on-prem VMs must receive their own Standard static public IPs, with their addresses exposed in the output."
   }
@@ -317,7 +324,7 @@ run "explicit_location" {
   }
 
   assert {
-    condition     = azurerm_firewall.this.location == "northeurope" && azurerm_linux_virtual_machine.this["azure-vm1"].location == "northeurope"
+    condition     = azurerm_firewall.this.location == "northeurope" && alltrue([for name in ["azure-vm1", "azure-vm2"] : azurerm_linux_virtual_machine.this[name].location == "northeurope"])
     error_message = "An explicitly supplied location must override the resource group's location."
   }
 }
@@ -357,6 +364,36 @@ run "reject_invalid_ssh_source" {
 
   variables {
     ssh_source_cidr = "not-a-cidr"
+  }
+
+  expect_failures = [var.ssh_source_cidr]
+}
+
+run "reject_internet_ssh_source" {
+  command = plan
+
+  variables {
+    ssh_source_cidr = "0.0.0.0/0"
+  }
+
+  expect_failures = [var.ssh_source_cidr]
+}
+
+run "reject_network_ssh_source" {
+  command = plan
+
+  variables {
+    ssh_source_cidr = "203.0.113.0/24"
+  }
+
+  expect_failures = [var.ssh_source_cidr]
+}
+
+run "reject_ipv6_ssh_source" {
+  command = plan
+
+  variables {
+    ssh_source_cidr = "2001:db8::1/32"
   }
 
   expect_failures = [var.ssh_source_cidr]

@@ -7,7 +7,7 @@ resource_group_name = "rg-mea-tech-community-day"
 # subscription_id = "00000000-0000-0000-0000-000000000000"
 
 admin_username                  = "adminazure"
-# Set your trusted public IPv4 CIDR, or supply TF_VAR_ssh_source_cidr.
+# Set your own public IPv4 followed by /32, or supply TF_VAR_ssh_source_cidr.
 # ssh_source_cidr = "203.0.113.1/32"
 vpn_gateway_sku                 = "VpnGw1AZ"
 log_analytics_workspace_name    = "law-mea-tech-community-day"

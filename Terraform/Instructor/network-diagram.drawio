@@ -1,0 +1,123 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="instructor-network" name="Live network">
+    <mxGraphModel dx="1600" dy="1100" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title" value="TF-Instructure-rg1 | South Africa North" style="text;html=1;align=left;verticalAlign=middle;fontSize=24;fontStyle=1;fontColor=#172554;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="800" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="user" value="Your computer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fce7f3;strokeColor=#db2777;fontColor=#831843;strokeWidth=2;fontSize=16;" vertex="1" parent="1">
+          <mxGeometry x="620" y="80" width="200" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="onprem" value="ON-PREM LAB VNET | 192.168.0.0/22 + 192.168.4.0/22" style="swimlane;html=1;startSize=40;rounded=1;fillColor=#ffedd5;swimlaneFillColor=#fff7ed;strokeColor=#f97316;strokeWidth=2;fontColor=#7c2d12;fontStyle=1;fontSize=15;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="170" width="650" height="800" as="geometry"/>
+        </mxCell>
+        <mxCell id="bastion" value="Azure Bastion&lt;br&gt;Developer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#16a34a;fontColor=#14532d;strokeWidth=2;fontSize=15;" vertex="1" parent="onprem">
+          <mxGeometry x="220" y="65" width="210" height="65" as="geometry"/>
+        </mxCell>
+        <mxCell id="nic-nsg" value="onprem-vm-nsg&lt;br&gt;Shared NIC-level NSG" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#4c1d95;strokeWidth=2;fontSize=14;" vertex="1" parent="onprem">
+          <mxGeometry x="210" y="160" width="230" height="65" as="geometry"/>
+        </mxCell>
+        <mxCell id="onprem-hub" value="onprem-hub | 192.168.1.0/24" style="swimlane;html=1;startSize=35;rounded=1;fillColor=#fed7aa;swimlaneFillColor=#ffffff;strokeColor=#fb923c;fontColor=#7c2d12;fontStyle=1;fontSize=13;collapsible=0;" vertex="1" parent="onprem">
+          <mxGeometry x="20" y="270" width="290" height="255" as="geometry"/>
+        </mxCell>
+        <mxCell id="vm1" value="onprem-vm1&lt;br&gt;192.168.1.4" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontColor=#172554;strokeWidth=2;fontSize=15;" vertex="1" parent="onprem-hub">
+          <mxGeometry x="50" y="60" width="190" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="hub-nsg" value="On-prem hub subnet NSG" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#4c1d95;strokeWidth=2;fontSize=13;" vertex="1" parent="onprem-hub">
+          <mxGeometry x="30" y="145" width="230" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="vm1-pip" value="onprem-vm1-pip&lt;br&gt;Public IPv4" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#cffafe;strokeColor=#0891b2;fontColor=#164e63;fontSize=13;" vertex="1" parent="onprem-hub">
+          <mxGeometry x="55" y="200" width="180" height="45" as="geometry"/>
+        </mxCell>
+        <mxCell id="onprem-sub4" value="Subnet-4 | 192.168.4.0/24" style="swimlane;html=1;startSize=35;rounded=1;fillColor=#fed7aa;swimlaneFillColor=#ffffff;strokeColor=#fb923c;fontColor=#7c2d12;fontStyle=1;fontSize=13;collapsible=0;" vertex="1" parent="onprem">
+          <mxGeometry x="340" y="270" width="290" height="255" as="geometry"/>
+        </mxCell>
+        <mxCell id="vm2" value="onprem-vm2&lt;br&gt;192.168.4.4" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontColor=#172554;strokeWidth=2;fontSize=15;" vertex="1" parent="onprem-sub4">
+          <mxGeometry x="50" y="60" width="190" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="sub4-nsg" value="Subnet-4 subnet NSG" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#4c1d95;strokeWidth=2;fontSize=13;" vertex="1" parent="onprem-sub4">
+          <mxGeometry x="30" y="145" width="230" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="vm2-pip" value="onprem-vm2-pip&lt;br&gt;Public IPv4" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#cffafe;strokeColor=#0891b2;fontColor=#164e63;fontSize=13;" vertex="1" parent="onprem-sub4">
+          <mxGeometry x="55" y="200" width="180" height="45" as="geometry"/>
+        </mxCell>
+        <mxCell id="onprem-gateway" value="onprem-gateway&lt;br&gt;GatewaySubnet: 192.168.0.0/27" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#16a34a;fontColor=#14532d;strokeWidth=2;fontSize=15;" vertex="1" parent="onprem">
+          <mxGeometry x="170" y="590" width="310" height="75" as="geometry"/>
+        </mxCell>
+        <mxCell id="onprem-gateway-pip" value="onprem-gateway-pip-zr" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#cffafe;strokeColor=#0891b2;fontColor=#164e63;fontSize=13;" vertex="1" parent="onprem">
+          <mxGeometry x="200" y="720" width="250" height="45" as="geometry"/>
+        </mxCell>
+        <mxCell id="azure" value="AZURE VNET | 10.70.0.0/22" style="swimlane;html=1;startSize=40;rounded=1;fillColor=#dbeafe;swimlaneFillColor=#eff6ff;strokeColor=#3b82f6;strokeWidth=2;fontColor=#172554;fontStyle=1;fontSize=15;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry x="850" y="170" width="700" height="800" as="geometry"/>
+        </mxCell>
+        <mxCell id="azure-gateway" value="azure-gateway&lt;br&gt;GatewaySubnet: 10.70.0.0/27" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#16a34a;fontColor=#14532d;strokeWidth=2;fontSize=15;" vertex="1" parent="azure">
+          <mxGeometry x="230" y="65" width="310" height="75" as="geometry"/>
+        </mxCell>
+        <mxCell id="azure-gateway-pip" value="azure-gateway-pip-zr" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#cffafe;strokeColor=#0891b2;fontColor=#164e63;fontSize=13;" vertex="1" parent="azure">
+          <mxGeometry x="450" y="175" width="230" height="45" as="geometry"/>
+        </mxCell>
+        <mxCell id="gateway-rt" value="Gateway route table&lt;br&gt;Azure hub to firewall" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#78350f;fontSize=13;" vertex="1" parent="azure">
+          <mxGeometry x="20" y="155" width="220" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="firewall-subnet" value="AzureFirewallSubnet | 10.70.3.0/26" style="swimlane;html=1;startSize=35;rounded=1;fillColor=#fed7aa;swimlaneFillColor=#fff7ed;strokeColor=#ea580c;fontColor=#7c2d12;fontStyle=1;fontSize=14;collapsible=0;" vertex="1" parent="azure">
+          <mxGeometry x="20" y="270" width="660" height="165" as="geometry"/>
+        </mxCell>
+        <mxCell id="firewall" value="AzFW | Standard&lt;br&gt;10.70.3.4" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffedd5;strokeColor=#ea580c;fontColor=#7c2d12;strokeWidth=3;fontSize=16;" vertex="1" parent="firewall-subnet">
+          <mxGeometry x="245" y="65" width="180" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="firewall-policy" value="AzFW-Policy-01" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#4c1d95;strokeWidth=2;fontSize=13;" vertex="1" parent="firewall-subnet">
+          <mxGeometry x="20" y="75" width="175" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="firewall-pip" value="AzFW-Pub-IP" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#cffafe;strokeColor=#0891b2;fontColor=#164e63;fontSize=13;" vertex="1" parent="firewall-subnet">
+          <mxGeometry x="485" y="75" width="155" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="azure-hub" value="azure-hub | 10.70.1.0/24" style="swimlane;html=1;startSize=35;rounded=1;fillColor=#bfdbfe;swimlaneFillColor=#ffffff;strokeColor=#60a5fa;fontColor=#172554;fontStyle=1;fontSize=14;collapsible=0;" vertex="1" parent="azure">
+          <mxGeometry x="20" y="490" width="660" height="290" as="geometry"/>
+        </mxCell>
+        <mxCell id="azure-hub-nsg" value="Azure hub subnet NSG" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#4c1d95;strokeWidth=2;fontSize=13;" vertex="1" parent="azure-hub">
+          <mxGeometry x="220" y="50" width="220" height="45" as="geometry"/>
+        </mxCell>
+        <mxCell id="azure-vm1" value="azure-vm1&lt;br&gt;10.70.1.4 | Private" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontColor=#172554;strokeWidth=2;fontSize=15;" vertex="1" parent="azure-hub">
+          <mxGeometry x="60" y="125" width="230" height="65" as="geometry"/>
+        </mxCell>
+        <mxCell id="azure-vm2" value="azure-vm2&lt;br&gt;10.70.1.5 | Private" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#2563eb;fontColor=#172554;strokeWidth=2;fontSize=15;" vertex="1" parent="azure-hub">
+          <mxGeometry x="370" y="125" width="230" height="65" as="geometry"/>
+        </mxCell>
+        <mxCell id="hub-rt" value="Hub route table&lt;br&gt;On-prem subnets to firewall" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#78350f;fontSize=13;" vertex="1" parent="azure-hub">
+          <mxGeometry x="210" y="225" width="240" height="50" as="geometry"/>
+        </mxCell>
+        <mxCell id="note" value="Snapshot: 29 Nov 2026. All four live NSGs have no custom rules; the earlier SSH allow entry is absent.&lt;br&gt;VPN paths show configured connectivity, not verified tunnel health. Dashed arrows show protection or configuration associations." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef2f2;strokeColor=#dc2626;fontColor=#991b1b;fontSize=14;align=left;spacing=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="995" width="1510" height="75" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-user-bastion" value="Portal access" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#db2777;fontColor=#831843;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="user" target="bastion"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-bastion-vm1" value="Private access" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#16a34a;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="bastion" target="vm1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-bastion-vm2" value="Private access" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#16a34a;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="bastion" target="vm2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-nic-nsg-vm1" value="NIC association" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=open;strokeColor=#7c3aed;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="nic-nsg" target="vm1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-nic-nsg-vm2" value="NIC association" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=open;strokeColor=#7c3aed;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="nic-nsg" target="vm2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-hub-nsg-vm1" value="Subnet protection" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=open;strokeColor=#7c3aed;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub-nsg" target="vm1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-sub4-nsg-vm2" value="Subnet protection" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=open;strokeColor=#7c3aed;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="sub4-nsg" target="vm2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-vm1-pip" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;strokeColor=#0891b2;exitX=0;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="vm1-pip" target="vm1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-vm2-pip" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;strokeColor=#0891b2;exitX=1;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="vm2-pip" target="vm2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-vm1-gateway" value="VNet routing" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=block;endArrow=block;strokeColor=#2563eb;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="vm1" target="onprem-gateway"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-vm2-gateway" value="VNet routing" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=block;endArrow=block;strokeColor=#2563eb;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="vm2" target="onprem-gateway"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-onprem-gateway-pip" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;strokeColor=#0891b2;" edge="1" parent="1" source="onprem-gateway-pip" target="onprem-gateway"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-vpn" value="Site-to-site IPsec VPN&lt;br&gt;Two reciprocal connections" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=block;endArrow=block;strokeColor=#16a34a;strokeWidth=4;fontStyle=1;fontColor=#14532d;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="onprem-gateway" target="azure-gateway">
+          <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="770" y="797"/><mxPoint x="770" y="272"/></Array></mxGeometry>
+        </mxCell>
+        <mxCell id="e-azure-gateway-pip" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;strokeColor=#0891b2;" edge="1" parent="1" source="azure-gateway-pip" target="azure-gateway"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-gateway-rt" value="GatewaySubnet association" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=open;strokeColor=#d97706;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="gateway-rt" target="azure-gateway"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-gateway-fw" value="Routed through firewall" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=block;endArrow=block;strokeColor=#ea580c;strokeWidth=2;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="azure-gateway" target="firewall"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-policy-fw" value="Network rules" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=open;strokeColor=#7c3aed;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="firewall-policy" target="firewall"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-fw-pip" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;strokeColor=#0891b2;" edge="1" parent="1" source="firewall-pip" target="firewall"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-fw-vm1" value="Inspected traffic" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=block;endArrow=block;strokeColor=#ea580c;strokeWidth=2;labelBackgroundColor=#ffffff;exitX=0;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="firewall" target="azure-vm1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-fw-vm2" value="Inspected traffic" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=block;endArrow=block;strokeColor=#ea580c;strokeWidth=2;labelBackgroundColor=#ffffff;exitX=1;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="firewall" target="azure-vm2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-azure-nsg-vm1" value="Subnet protection" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=open;strokeColor=#7c3aed;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="azure-hub-nsg" target="azure-vm1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-azure-nsg-vm2" value="Subnet protection" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=open;strokeColor=#7c3aed;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="azure-hub-nsg" target="azure-vm2"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-hub-rt-vm1" value="azure-hub association" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=open;strokeColor=#d97706;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub-rt" target="azure-vm1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e-hub-rt-vm2" value="azure-hub association" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;endArrow=open;strokeColor=#d97706;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="hub-rt" target="azure-vm2"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
