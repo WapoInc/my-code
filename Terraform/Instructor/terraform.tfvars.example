@@ -1,0 +1,19 @@
+resource_group_name = "rg-mea-tech-community-day"
+
+# Defaults to the existing resource group's location.
+# location = "westeurope"
+
+# Alternatively, set ARM_SUBSCRIPTION_ID in your environment.
+# subscription_id = "00000000-0000-0000-0000-000000000000"
+
+admin_username                  = "adminazure"
+# Set your own public IPv4 followed by /32, or supply TF_VAR_ssh_source_cidr.
+# ssh_source_cidr = "203.0.113.1/32"
+vpn_gateway_sku                 = "VpnGw1AZ"
+log_analytics_workspace_name    = "law-mea-tech-community-day"
+log_analytics_retention_in_days = 30
+
+# Supply admin_password securely through
+# TF_VAR_admin_password or Terraform's prompts.
+# Supply vpn_shared_key through TF_VAR_vpn_shared_key or the script's
+# hidden prompt. Do not put real keys in variable files or source control.

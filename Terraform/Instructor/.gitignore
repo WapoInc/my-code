@@ -1,0 +1,11 @@
+.terraform/
+.deploy-plan.*
+.state-backup.*/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+tfplan
+crash.log
+crash.*.log
