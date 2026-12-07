@@ -7,7 +7,6 @@ SCRIPT_START_EPOCH="$(date +%s)"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE_FILE="$SCRIPT_DIR/main.bicep"
 
-SUBSCRIPTION="${AZURE_SUBSCRIPTION:-ME-MngEnvMCAP158201-viresent-1}"
 DEFAULT_RESOURCE_GROUP="${AZURE_RESOURCE_GROUP:-POC-Test-12-45-8-Oct}"
 LOCATION="${AZURE_LOCATION:-southafricanorth}"
 ADMIN_USERNAME="${ADMIN_USERNAME:-adminazure}"
@@ -24,12 +23,16 @@ for command_name in az python3; do
   fi
 done
 
-if ! az account show >/dev/null 2>&1; then
-  echo "Sign in to Azure before running this script: az login" >&2
-  exit 1
-fi
+echo 'Sign in to Azure. Complete MFA and select your subscription when prompted by Azure CLI.'
+az login \
+  --scope 'https://management.core.windows.net//.default' \
+  --use-device-code \
+  --output none
 
-az account set --subscription "$SUBSCRIPTION"
+SUBSCRIPTION="$(az account show --query name --output tsv)"
+
+read -r -p "Azure region [$LOCATION]: " LOCATION_INPUT
+LOCATION="${LOCATION_INPUT:-$LOCATION}"
 
 read -r -p "Resource group [$DEFAULT_RESOURCE_GROUP]: " RESOURCE_GROUP
 RESOURCE_GROUP="${RESOURCE_GROUP:-$DEFAULT_RESOURCE_GROUP}"
@@ -94,6 +97,7 @@ az deployment group validate \
   --resource-group "$RESOURCE_GROUP" \
   --template-file "$TEMPLATE_FILE" \
   --parameters "@$PARAMETERS_FILE" \
+  "location=$LOCATION" \
   --output none
 
 DEPLOYMENT_NAME="mea-tech-community-$(date -u +%Y%m%d%H%M%S)"
@@ -102,6 +106,7 @@ DEPLOYMENT_ARGS=(
   --resource-group "$RESOURCE_GROUP"
   --template-file "$TEMPLATE_FILE"
   --parameters "@$PARAMETERS_FILE"
+  "location=$LOCATION"
 )
 
 az deployment group create "${DEPLOYMENT_ARGS[@]}" --output table

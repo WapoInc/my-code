@@ -1,0 +1,3 @@
+object-group network OG-PPINFRA-V4
+ description PowerPlatformInfra change 
+ network-object  255.255.255.255

@@ -3,7 +3,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-TEMPLATE_FILE="$SCRIPT_DIR/Multi-VM-CS-Ubuntu-VM-no-os-upgrade.vm.bicep"
+TEMPLATE_FILE="$SCRIPT_DIR/Multi-VM-CS-Ubuntu-VM-no-os-upgrade.bicep"
 OS_VERSION='Ubuntu 24.04 LTS'
 
 if [[ ! -f "$TEMPLATE_FILE" ]]; then
