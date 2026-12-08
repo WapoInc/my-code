@@ -67,7 +67,7 @@ WAF_POLICY="mneu-wafpol-prod-mrk-001-v1-${UNIQUE_SUFFIX}"
 ###############################################################################
 APP_PLAN="mneu-asp-prod-mrk-001-v1-${UNIQUE_SUFFIX}"
 APP_PLAN_SKU="P1v3"                   # Linux App Service plan
-APP_RUNTIME="DOTNETCORE:8.0"          # change to NODE:20-lts, PYTHON:3.12, etc.
+APP_RUNTIME="NODE:24-lts"             # Node.js runtime for the Hello page app
 VM_SIZE="Standard_B2s"
 VM_IMAGE="Win2022Datacenter"          # Windows Server 2022 Datacenter
 VM_ADMIN="adminroot"
@@ -149,10 +149,6 @@ validate_webapp_name() {
 [ -n "$SUBSCRIPTION" ] && az account set --subscription "$SUBSCRIPTION"
 SUBSCRIPTION_ID=$(az account show --query id -o tsv)
 
-# App Service hostnames are global. Fail before creating any dependencies when
-# this name belongs to an app outside the selected resource group/subscription.
-validate_webapp_name
-
 printf 'Resource group base name [%s]: ' "$DEFAULT_RG"
 if ! IFS= read -r RG_INPUT; then
   printf '\nERROR: Unable to read the resource group name.\n' >&2
@@ -160,6 +156,10 @@ if ! IFS= read -r RG_INPUT; then
 fi
 RG="${RG_INPUT:-$DEFAULT_RG}-${UNIQUE_SUFFIX}"
 printf 'Using suffix %s; resource group will be %s.\n' "$UNIQUE_SUFFIX" "$RG"
+
+# App Service hostnames are global. Validate after RG is initialized, but before
+# creating dependencies when this name belongs to another group/subscription.
+validate_webapp_name
 
 if ! az afd profile -h >/dev/null 2>&1; then
   printf 'ERROR: Azure Front Door CLI commands are unavailable. Install/update the Azure CLI cdn extension.\n' >&2
@@ -358,7 +358,7 @@ cat > "$TMP_APP_DIR/package.json" <<'PKGEOF'
 PKGEOF
 (cd "$TMP_APP_DIR" && zip -r app.zip . -x "*.zip" >/dev/null)
 az webapp config set -g "$RG" -n "$API_APP" \
-  --linux-fx-version "NODE|20-lts" -o none
+  --linux-fx-version "${APP_RUNTIME/:/|}" -o none
 # Enable Oryx build during zip deploy (installs deps / runs start script for Linux)
 az webapp config appsettings set -g "$RG" -n "$API_APP" \
   --settings SCM_DO_BUILD_DURING_DEPLOYMENT=true -o none
