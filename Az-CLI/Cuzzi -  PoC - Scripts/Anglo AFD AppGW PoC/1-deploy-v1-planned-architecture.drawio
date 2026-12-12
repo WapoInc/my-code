@@ -1,0 +1,115 @@
+<mxfile host="65bd71144e">
+    <diagram id="planned-deployment" name="Planned deployment and blockers">
+        <mxGraphModel dx="2271" dy="2981" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1800" pageHeight="1350" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;align=left;fontSize=26;fontStyle=1;" value="Planned Azure deployment | Script v1" vertex="1">
+                    <mxGeometry height="40" width="1300" x="40" y="20" as="geometry"/>
+                </mxCell>
+                <mxCell id="subtitle" parent="1" style="text;html=1;align=left;fontSize=13;" value="Source: 1-deploy-AppGw-AppService-WebApp-StorageAccWebApp-v1.sh | Static analysis, not a live inventory | Names receive a random five-character suffix" vertex="1">
+                    <mxGeometry height="35" width="1700" x="40" y="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="rg" parent="1" style="swimlane;html=1;startSize=40;horizontal=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=16;fontStyle=1;rounded=1;" value="Resource group: xxx-deploy-AppGw-AppService-WebApp-StorageAccWebApp-v1-&lt;suffix&gt; (base name is prompted)" vertex="1">
+                    <mxGeometry height="810" width="1710" x="40" y="240" as="geometry"/>
+                </mxCell>
+                <mxCell id="region" parent="1" style="swimlane;html=1;startSize=35;fillColor=#ffffff;strokeColor=#82b366;fontSize=16;rounded=1;" value="South Africa North | Regional resources" vertex="1">
+                    <mxGeometry height="610" width="1660" x="65" y="415" as="geometry"/>
+                </mxCell>
+                <mxCell id="vnet" parent="1" style="swimlane;html=1;startSize=35;fillColor=#f2f8fc;strokeColor=#6c8ebf;fontSize=16;fontStyle=1;rounded=1;" value="VNet: 10.20.0.0/16" vertex="1">
+                    <mxGeometry height="535" width="1030" x="85" y="465" as="geometry"/>
+                </mxCell>
+                <mxCell id="pl-subnet" parent="1" style="swimlane;html=1;startSize=30;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;rounded=1;" value="Private Link subnet | 10.20.5.0/24" vertex="1">
+                    <mxGeometry height="170" width="290" x="110" y="515" as="geometry"/>
+                </mxCell>
+                <mxCell id="agw-subnet" parent="1" style="swimlane;html=1;startSize=30;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;rounded=1;" value="App Gateway subnet | 10.20.1.0/24" vertex="1">
+                    <mxGeometry height="240" width="405" x="455" y="515" as="geometry"/>
+                </mxCell>
+                <mxCell id="workload-subnet" parent="1" style="swimlane;html=1;startSize=30;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;rounded=1;" value="Workload subnet | 10.20.4.0/24" vertex="1">
+                    <mxGeometry height="185" width="290" x="110" y="790" as="geometry"/>
+                </mxCell>
+                <mxCell id="app-subnet" parent="1" style="swimlane;html=1;startSize=30;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;rounded=1;" value="App Service integration subnet | 10.20.3.0/24" vertex="1">
+                    <mxGeometry height="175" width="395" x="695" y="800" as="geometry"/>
+                </mxCell>
+                <mxCell id="users" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#666666;fontSize=16;" value="Internet clients" vertex="1">
+                    <mxGeometry height="65" width="260" x="650" y="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="afd" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#0078d4;fontSize=14;" value="&lt;b&gt;Azure Front Door Premium&lt;/b&gt;&lt;br&gt;Global service | Default endpoint domain&lt;br&gt;HTTP redirected to HTTPS&lt;br&gt;Route + origin group + private origin&lt;br&gt;Origin probe: HTTP / every 60s" vertex="1">
+                    <mxGeometry height="110" width="390" x="585" y="295" as="geometry"/>
+                </mxCell>
+                <mxCell id="afd-pe" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" value="AFD-managed private endpoint&lt;br&gt;Connection approved by script&lt;br&gt;(Managed outside customer VNet)" vertex="1">
+                    <mxGeometry height="80" width="280" x="120" y="315" as="geometry"/>
+                </mxCell>
+                <mxCell id="pl" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" value="&lt;b&gt;App Gateway Private Link config&lt;/b&gt;&lt;br&gt;Bound to private frontend&lt;br&gt;PL service network policies disabled" vertex="1">
+                    <mxGeometry height="95" width="260" x="125" y="565" as="geometry"/>
+                </mxCell>
+                <mxCell id="agw" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#0078d4;fontSize=14;" value="&lt;b&gt;Application Gateway WAF_v2&lt;/b&gt;&lt;br&gt;Capacity: 2&lt;br&gt;Private frontend: 10.20.1.10:80&lt;br&gt;Private HTTP listener only&lt;br&gt;Backend: app.azurewebsites.net&lt;br&gt;HTTPS probe / every 30s" vertex="1">
+                    <mxGeometry height="160" width="365" x="475" y="565" as="geometry"/>
+                </mxCell>
+                <mxCell id="pip" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=13;" value="Standard static public IP&lt;br&gt;Attached to gateway&lt;br&gt;No public application listener" vertex="1">
+                    <mxGeometry height="95" width="215" x="880" y="525" as="geometry"/>
+                </mxCell>
+                <mxCell id="waf" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;" value="WAF policy&lt;br&gt;Enabled | Prevention" vertex="1">
+                    <mxGeometry height="65" width="180" x="475" y="805" as="geometry"/>
+                </mxCell>
+                <mxCell id="agw-nsg" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;" value="Gateway subnet NSG&lt;br&gt;Allow AFD backend TCP 80&lt;br&gt;GatewayManager 65200-65535&lt;br&gt;Allow AzureLoadBalancer&lt;br&gt;Deny other Internet inbound" vertex="1">
+                    <mxGeometry height="95" width="195" x="475" y="890" as="geometry"/>
+                </mxCell>
+                <mxCell id="vm" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#0078d4;fontSize=13;" value="&lt;b&gt;Windows Server 2022 VM&lt;/b&gt;&lt;br&gt;Standard_B2s | NIC + OS disk&lt;br&gt;Private IP only; no public IP&lt;br&gt;NIC NSG: allow outbound TCP 80/443" vertex="1">
+                    <mxGeometry height="115" width="260" x="125" y="835" as="geometry"/>
+                </mxCell>
+                <mxCell id="integration" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" value="Delegation: Microsoft.Web/serverFarms&lt;br&gt;App Service outbound VNet integration&lt;br&gt;NOT a private inbound endpoint" vertex="1">
+                    <mxGeometry height="100" width="355" x="715" y="850" as="geometry"/>
+                </mxCell>
+                <mxCell id="plan" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" value="&lt;b&gt;Linux App Service plan&lt;/b&gt;&lt;br&gt;P1v3" vertex="1">
+                    <mxGeometry height="65" width="470" x="1180" y="475" as="geometry"/>
+                </mxCell>
+                <mxCell id="app" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;" value="&lt;b&gt;API Web App&lt;/b&gt;&lt;br&gt;Final runtime: Node.js 24 LTS&lt;br&gt;Serves an inline Hello page (not a storage proxy)&lt;br&gt;Public service endpoint; ingress restricted to AGW subnet&lt;br&gt;Microsoft.Web service endpoint on AGW subnet&lt;br&gt;SCM also restricted after deployment" vertex="1">
+                    <mxGeometry height="155" width="470" x="1180" y="590" as="geometry"/>
+                </mxCell>
+                <mxCell id="storage" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;dashed=1;strokeWidth=2;fontSize=14;" value="&lt;b&gt;Storage static website: intended, NOT created&lt;/b&gt;&lt;br&gt;Account name is defined; upload to $web attempted&lt;br&gt;No account creation or static-site enablement&lt;br&gt;STORAGE_KEY is not initialized&lt;br&gt;No application-to-storage call in deployed Node.js code" vertex="1">
+                    <mxGeometry height="150" width="470" x="1180" y="825" as="geometry"/>
+                </mxCell>
+                <mxCell id="users-afd" edge="1" parent="1" source="users" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#0078d4;strokeWidth=3;endArrow=block;" target="afd" value="HTTPS (HTTP redirects)">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="afd-pe-edge" edge="1" parent="1" source="afd" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#9673a6;strokeWidth=3;endArrow=block;" target="afd-pe" value="Private origin | HTTP :80">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="pe-pl" edge="1" parent="1" source="afd-pe" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#9673a6;strokeWidth=3;endArrow=block;" target="pl" value="Private Link">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="pl-agw" edge="1" parent="1" source="pl" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#0078d4;strokeWidth=3;endArrow=block;" target="agw" value="HTTP :80">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="agw-app" edge="1" parent="1" source="agw" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#0078d4;strokeWidth=3;endArrow=block;exitX=1;exitY=0.8;entryX=0;entryY=0.7;" target="app" value="HTTPS :443 | Backend hostname + health probe">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="vm-agw" edge="1" parent="1" source="vm" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#0078d4;strokeWidth=2;endArrow=block;exitX=0.9;exitY=0;entryX=0.1;entryY=1;" target="agw" value="Internal HTTP :80 access path">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="pip-agw" edge="1" parent="1" source="pip" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#666666;dashed=1;endArrow=open;exitX=0;exitY=0.4;entryX=1;entryY=0.1;" target="agw" value="Frontend association">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="waf-agw" edge="1" parent="1" source="waf" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#b85450;dashed=1;endArrow=open;exitX=0.5;exitY=0;entryX=0.5;entryY=1;" target="agw" value="Protects">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="plan-app" edge="1" parent="1" source="plan" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#82b366;dashed=1;endArrow=open;" target="app" value="Hosts">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="app-integration" edge="1" parent="1" source="app" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#82b366;dashed=1;endArrow=open;exitX=0.3;exitY=1;entryX=1;entryY=0.2;" target="integration" value="Outbound integration">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="app-storage" edge="1" parent="1" source="app" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#d6b656;dashed=1;endArrow=open;exitX=0.8;exitY=1;entryX=0.8;entryY=0;" target="storage" value="Header intent only; NOT implemented">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="blockers" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=14;align=left;spacing=15;" value="&lt;b&gt;DEPLOYMENT BLOCKERS - this is a plan, not a successful deployment&lt;/b&gt;&lt;br&gt;1. Storage is never provisioned or enabled for static hosting. Its update/upload occurs BEFORE route and VM creation; STORAGE_KEY is also unset.&lt;br&gt;2. The deployed Hello app does not fetch Storage content, despite the header and success message describing a storage proxy.&lt;br&gt;Fixed: resource-group selection now precedes the web-app name check, avoiding the RG unbound-variable error.&lt;br&gt;No deployment was executed. No credentials are included in this diagram." vertex="1">
+                    <mxGeometry height="150" width="1710" x="40" y="1080" as="geometry"/>
+                </mxCell>
+                <mxCell id="legend" parent="1" style="text;html=1;align=left;fontSize=13;whiteSpace=wrap;" value="Legend: thick solid arrows = configured traffic paths (or VM access path) | thin dashed arrows = configuration/dependency | yellow dashed box/arrow = unimplemented intent&lt;br&gt;Not provisioned by this script: Bastion, VPN, App Service private endpoint, Storage private endpoint, private DNS zones, Front Door WAF policy." vertex="1">
+                    <mxGeometry height="65" width="1710" x="40" y="1250" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>
