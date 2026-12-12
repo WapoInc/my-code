@@ -56,6 +56,9 @@ WAF_POLICY="mneu-wafpol-prod-mrk-001-v1-${UNIQUE_SUFFIX}"
 ###############################################################################
 # 3. SKUs / SIZES  -- reasonable prod defaults, tune as needed
 ###############################################################################
+APP_PLAN="mneu-asp-prod-mrk-001-v1-${UNIQUE_SUFFIX}"
+APP_PLAN_SKU="P1v3"                   # Linux App Service plan
+APP_RUNTIME="DOTNETCORE:8.0"          # change to NODE:20-lts, PYTHON:3.12, etc.
 VM_SIZE="Standard_B2s"
 VM_IMAGE="Win2022Datacenter"          # Windows Server 2022 Datacenter
 VM_ADMIN="adminroot"
@@ -101,7 +104,11 @@ run_vm_powershell() {
 # --- Execution ---
 ###############################################################################
 [ -n "$SUBSCRIPTION" ] && az account set --subscription "$SUBSCRIPTION"
-az account show -o none
+SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+
+# App Service hostnames are global. Fail before creating any dependencies when
+# this name belongs to an app outside the selected resource group/subscription.
+validate_webapp_name
 
 printf 'Resource group base name [%s]: ' "$DEFAULT_RG"
 if ! IFS= read -r RG_INPUT; then
@@ -110,6 +117,11 @@ if ! IFS= read -r RG_INPUT; then
 fi
 RG="${RG_INPUT:-$DEFAULT_RG}-${UNIQUE_SUFFIX}"
 printf 'Using suffix %s; resource group will be %s.\n' "$UNIQUE_SUFFIX" "$RG"
+
+if ! az afd profile -h >/dev/null 2>&1; then
+  printf 'ERROR: Azure Front Door CLI commands are unavailable. Install/update the Azure CLI cdn extension.\n' >&2
+  exit 1
+fi
 
 say "Resource group: $RG"
 if exists az group show -n "$RG"; then
@@ -303,30 +315,45 @@ $html = @'
   h1 { font-size:clamp(2rem,8vw,5rem); }
 </style>
 </head><body>
-  <h1>Ciao World</h1>
-</body></html>
-'@
-Set-Content -Path 'C:\inetpub\wwwroot\index.html' -Value $html -Encoding UTF8
-$sitePath = 'IIS:\Sites\Default Web Site'
-Set-WebConfigurationProperty -PSPath $sitePath -Filter 'system.webServer/defaultDocument' -Name enabled -Value $true
-$documents = Get-WebConfigurationProperty -PSPath $sitePath -Filter 'system.webServer/defaultDocument/files' -Name Collection
-if (@($documents | Where-Object { $_.value -eq 'index.html' }).Count -gt 0) {
-    Remove-WebConfigurationProperty -PSPath $sitePath -Filter 'system.webServer/defaultDocument/files' -Name '.' -AtElement @{value='index.html'}
-}
-Add-WebConfigurationProperty -PSPath $sitePath -Filter 'system.webServer/defaultDocument/files' -Name '.' -Value @{value='index.html'} -AtIndex 0
-if ((Get-Website -Name 'Default Web Site').State -ne 'Started') {
-    Start-Website -Name 'Default Web Site'
-}
-Get-NetFirewallRule -Name 'IIS-WebServerRole-HTTP-In-TCP' | Enable-NetFirewallRule
-$response = Invoke-WebRequest -Uri 'http://127.0.0.1/' -UseBasicParsing -TimeoutSec 30
-if ($response.StatusCode -ne 200 -or $response.Content -notmatch '<h1>Ciao World</h1>') {
-    throw 'IIS did not serve the expected Ciao World page.'
-}
-Write-Output 'CIAO_WORLD_IIS_READY'
-PSEOF
-)
-run_vm_powershell "$IIS_SCRIPT" CIAO_WORLD_IIS_READY
-made "IIS running and serving Ciao World on $VM_PRIVATE_IP"
+  <h1>XXX-Hello-XXX</h1>
+</body></html>`);
+}).listen(port, () => console.log('Listening on port ' + port));
+APPEOF
+cat > "$TMP_APP_DIR/package.json" <<'PKGEOF'
+{"name":"hello-page","version":"1.0.0","main":"index.js","scripts":{"start":"node index.js"}}
+PKGEOF
+(cd "$TMP_APP_DIR" && zip -r app.zip . -x "*.zip" >/dev/null)
+az webapp config set -g "$RG" -n "$API_APP" \
+  --linux-fx-version "NODE|20-lts" -o none
+# Enable Oryx build during zip deploy (installs deps / runs start script for Linux)
+az webapp config appsettings set -g "$RG" -n "$API_APP" \
+  --settings SCM_DO_BUILD_DURING_DEPLOYMENT=true -o none
+# Re-runs have an SCM allow rule for the AGW subnet plus an implicit final Deny.
+# Temporarily allow unmatched SCM clients so this machine can reach Kudu. The
+# EXIT trap restores Deny even if zip deployment fails.
+SCM_DEFAULT_ACTION_RELAXED=false
+trap cleanup_webapp_deployment EXIT
+az webapp config access-restriction set -g "$RG" -n "$API_APP" \
+  --scm-default-action Allow -o none
+SCM_DEFAULT_ACTION_RELAXED=true
+made "Temporarily set SCM default action to Allow for deployment"
+sleep 20
+# --track-status false avoids the 404 from the deploymentStatus polling endpoint,
+# which is a known Azure CLI issue where tracking fails even though the zip deploy succeeds.
+az webapp deploy -g "$RG" -n "$API_APP" \
+  --src-path "$TMP_APP_DIR/app.zip" --type zip --track-status false -o none
+cleanup_webapp_deployment
+trap - EXIT
+made "Storage-proxy app deployed to $API_APP"
+
+say "Application Gateway public IP: $AGW_PUBLIC_IP"
+if exists az network public-ip show -g "$RG" -n "$AGW_PUBLIC_IP"; then
+  found "Public IP $AGW_PUBLIC_IP"
+else
+  az network public-ip create -g "$RG" -n "$AGW_PUBLIC_IP" -l "$LOCATION" \
+    --sku Standard --allocation-method Static -o none
+  made "Public IP $AGW_PUBLIC_IP created"
+fi
 
 say "Application Gateway (WAF_v2, private-only frontend): $AGW_NAME"
 if exists az network application-gateway show -g "$RG" -n "$AGW_NAME"; then
