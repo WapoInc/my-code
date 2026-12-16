@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Deploys the ExpressRoute Direct port (ERD-1) and its resource group with Terraform.
 #
+# Location: my-code/Terraform/Claud generated from JSON files in Azure/Create ExpressRoute Direct
+# (the script cd's to its own folder, so it can also be run from anywhere by full path)
+#
 # Usage:
-#   ./deploy.sh            # check, plan, ask, then apply
+#   cd "/Users/vinceresente/my-code/Terraform/Claud generated from JSON files in Azure/Create ExpressRoute Direct"
+#   ./deploy.sh          # check, plan, ask, then apply
 #   ./deploy.sh --plan     # stop after the plan
 #   ./deploy.sh --destroy  # plan and apply a destroy of everything in this config
 set -euo pipefail
