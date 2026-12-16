@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Deploys the ExpressRoute Direct port (ERD-1) and its resource group with Terraform.
+#
+# Usage:
+#   ./deploy.sh            # check, plan, ask, then apply
+#   ./deploy.sh --plan     # stop after the plan
+#   ./deploy.sh --destroy  # plan and apply a destroy of everything in this config
+set -euo pipefail
+
+SUBSCRIPTION_ID="0cfd0d2a-2b38-4c93-ba14-cf79185bc683"
+PLAN_FILE="tfplan"
+MODE="${1:-apply}"
+
+# Always run from the folder this script lives in, so the .tf files are found.
+cd "$(dirname "$0")"
+
+info() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
+warn() { printf '\033[1;33m%s\033[0m\n' "$*"; }
+die()  { printf '\033[1;31mError: %s\033[0m\n' "$*" >&2; exit 1; }
+
+confirm() {
+  local reply
+  read -r -p "$1 [y/N] " reply
+  [[ "$reply" =~ ^[Yy]$ ]]
+}
+
+info "Checking tools"
+command -v az >/dev/null        || die "Azure CLI (az) is not installed."
+command -v terraform >/dev/null || die "Terraform is not installed."
+
+info "Checking Azure sign-in"
+if ! az account show >/dev/null 2>&1; then
+  warn "Not signed in; starting az login."
+  az login >/dev/null
+fi
+az account set --subscription "$SUBSCRIPTION_ID"
+az account show --query "{subscription:name, id:id, tenant:tenantDisplayName}" -o table
+export ARM_SUBSCRIPTION_ID="$SUBSCRIPTION_ID"
+
+if [[ "$MODE" != "--destroy" ]]; then
+  info "Checking ExpressRoute Direct feature (Microsoft.Network/AllowExpressRoutePorts)"
+  state="$(az feature show --namespace Microsoft.Network --name AllowExpressRoutePorts \
+            --query properties.state -o tsv 2>/dev/null || echo NotRegistered)"
+  echo "Feature state: $state"
+  if [[ "$state" != "Registered" ]]; then
+    if [[ "$state" != "Registering" ]]; then
+      warn "ExpressRoute Direct is not enabled on this subscription; creating the port will fail without it."
+      confirm "Register AllowExpressRoutePorts on this subscription now?" \
+        || die "Feature not registered. Register it and run this script again."
+      az feature register --namespace Microsoft.Network --name AllowExpressRoutePorts -o none
+    fi
+    echo "Waiting for registration (checks every 30s, up to 20 minutes)..."
+    for _ in $(seq 1 40); do
+      state="$(az feature show --namespace Microsoft.Network --name AllowExpressRoutePorts \
+                --query properties.state -o tsv)"
+      [[ "$state" == "Registered" ]] && break
+      echo "  still $state..."
+      sleep 30
+    done
+    [[ "$state" == "Registered" ]] \
+      || die "Feature is still '$state'. It may need Microsoft approval; run this script again once it shows Registered."
+    az provider register --namespace Microsoft.Network --wait -o none
+    echo "Feature registered."
+  fi
+fi
+
+info "terraform init"
+terraform init -input=false
+
+info "terraform fmt + validate"
+terraform fmt -check || warn "Some files are not formatted (run 'terraform fmt'); continuing."
+terraform validate
+
+info "terraform plan"
+if [[ "$MODE" == "--destroy" ]]; then
+  terraform plan -destroy -input=false -out "$PLAN_FILE"
+else
+  terraform plan -input=false -out "$PLAN_FILE"
+fi
+
+if [[ "$MODE" == "--plan" ]]; then
+  info "Plan saved to $PLAN_FILE. Not applying (--plan)."
+  exit 0
+fi
+
+if [[ "$MODE" == "--destroy" ]]; then
+  warn "This DESTROYS the ExpressRoute Direct port and the resource group above."
+else
+  warn "Billing for the ExpressRoute Direct port starts as soon as it is created."
+fi
+if ! confirm "Apply this plan?"; then
+  rm -f "$PLAN_FILE"
+  info "Cancelled; nothing was changed."
+  exit 0
+fi
+
+info "terraform apply"
+terraform apply -input=false "$PLAN_FILE"
+rm -f "$PLAN_FILE"
+
+if [[ "$MODE" != "--destroy" ]]; then
+  info "Outputs"
+  terraform output
+fi
+info "Done."
