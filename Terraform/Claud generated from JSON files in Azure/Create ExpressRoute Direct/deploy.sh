@@ -75,11 +75,29 @@ info "terraform fmt + validate"
 terraform fmt -check || warn "Some files are not formatted (run 'terraform fmt'); continuing."
 terraform validate
 
+if [[ "$MODE" != "--destroy" ]]; then
+  info "ExpressRoute Direct port name"
+  DEFAULT_NAME="$(sed -n 's/^name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' terraform.tfvars)"
+  read -r -p "Enter the ERD name [${DEFAULT_NAME}]: " ERD_NAME
+  ERD_NAME="${ERD_NAME:-$DEFAULT_NAME}"
+  # Azure: 1-80 chars; letters, digits, '.', '_', '-'; start with letter/digit; end with letter/digit/'_'.
+  [[ "$ERD_NAME" =~ ^[A-Za-z0-9]([A-Za-z0-9._-]{0,78}[A-Za-z0-9_])?$ ]] \
+    || die "Invalid ERD name '$ERD_NAME' (1-80 chars: letters, digits, . _ -; start with a letter/digit)."
+
+  CURRENT_NAME="$(terraform state show -no-color azurerm_express_route_port.this 2>/dev/null \
+                  | sed -n 's/^[[:space:]]*name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 || true)"
+  if [[ -n "$CURRENT_NAME" && "$CURRENT_NAME" != "$ERD_NAME" ]]; then
+    warn "A port named '$CURRENT_NAME' is already deployed by this config."
+    warn "Using '$ERD_NAME' will DESTROY '$CURRENT_NAME' and create a new port (the plan below shows it)."
+  fi
+  echo "Using ERD name: $ERD_NAME"
+fi
+
 info "terraform plan"
 if [[ "$MODE" == "--destroy" ]]; then
   terraform plan -destroy -input=false -out "$PLAN_FILE"
 else
-  terraform plan -input=false -out "$PLAN_FILE"
+  terraform plan -input=false -var "name=$ERD_NAME" -out "$PLAN_FILE"
 fi
 
 if [[ "$MODE" == "--plan" ]]; then

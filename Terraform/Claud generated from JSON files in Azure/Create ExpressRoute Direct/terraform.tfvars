@@ -2,7 +2,7 @@ resource_group_name = "TF-from-JSON-files-in-Azure" # Azure RG names cannot cont
 
 name              = "ERD-1"
 location          = "southafricanorth"
-peering_location  = "AfricaDataCentres-Johannesburg-JHB1ADC"
+peering_location  = "Teraco-Johannesburg-JT1"
 bandwidth_in_gbps = 10
 encapsulation     = "Dot1Q"
 billing_type      = "MeteredData"
