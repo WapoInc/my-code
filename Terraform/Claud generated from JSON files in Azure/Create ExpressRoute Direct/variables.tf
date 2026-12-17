@@ -10,8 +10,14 @@ variable "resource_group_name" {
 }
 
 variable "name" {
-  description = "Name of the ExpressRoute Direct port."
+  description = "Name of the ExpressRoute Direct port to create and show in outputs."
   type        = string
+}
+
+variable "port_names" {
+  description = "Previously deployed port names to retain. deploy.sh populates this from local state; include all existing names when running Terraform directly."
+  type        = list(string)
+  default     = []
 }
 
 variable "location" {

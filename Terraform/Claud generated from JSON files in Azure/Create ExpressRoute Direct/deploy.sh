@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Deploys the ExpressRoute Direct port (ERD-1) and its resource group with Terraform.
+# Deploys named ExpressRoute Direct ports and their shared resource group with Terraform.
+# New names add ports; previously deployed ports remain managed and are not deleted.
+# Always use this script to retain existing names automatically. For direct Terraform
+# commands, supply port_names with all previously deployed names.
 #
 # Location: my-code/Terraform/Claud generated from JSON files in Azure/Create ExpressRoute Direct
 # (the script cd's to its own folder, so it can also be run from anywhere by full path)
@@ -8,7 +11,7 @@
 #   cd "/Users/vinceresente/my-code/Terraform/Claud generated from JSON files in Azure/Create ExpressRoute Direct"
 #   ./deploy.sh          # check, plan, ask, then apply
 #   ./deploy.sh --plan     # stop after the plan
-#   ./deploy.sh --destroy  # plan and apply a destroy of everything in this config
+#   ./deploy.sh --destroy  # destroy ALL tracked ports and their shared resource group
 set -euo pipefail
 
 SUBSCRIPTION_ID="0cfd0d2a-2b38-4c93-ba14-cf79185bc683"
@@ -84,20 +87,39 @@ if [[ "$MODE" != "--destroy" ]]; then
   [[ "$ERD_NAME" =~ ^[A-Za-z0-9]([A-Za-z0-9._-]{0,78}[A-Za-z0-9_])?$ ]] \
     || die "Invalid ERD name '$ERD_NAME' (1-80 chars: letters, digits, . _ -; start with a letter/digit)."
 
-  CURRENT_NAME="$(terraform state show -no-color azurerm_express_route_port.this 2>/dev/null \
-                  | sed -n 's/^[[:space:]]*name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 || true)"
-  if [[ -n "$CURRENT_NAME" && "$CURRENT_NAME" != "$ERD_NAME" ]]; then
-    warn "A port named '$CURRENT_NAME' is already deployed by this config."
-    warn "Using '$ERD_NAME' will DESTROY '$CURRENT_NAME' and create a new port (the plan below shows it)."
-  fi
   echo "Using ERD name: $ERD_NAME"
 fi
 
+PORT_NAMES="["
+if [[ -f terraform.tfstate ]]; then
+  STATE_ADDRESSES="$(terraform state list)"
+  if grep -Fxq 'azurerm_express_route_port.this' <<< "$STATE_ADDRESSES"; then
+    CURRENT_PORT="$(terraform state show -no-color azurerm_express_route_port.this)"
+    CURRENT_NAME="$(sed -n 's/^[[:space:]]*name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' <<< "$CURRENT_PORT")"
+    [[ "$CURRENT_NAME" =~ ^[A-Za-z0-9]([A-Za-z0-9._-]{0,78}[A-Za-z0-9_])?$ ]] \
+      || die "Cannot determine a valid name for the existing port; state was not migrated."
+    info "Migrating existing port '$CURRENT_NAME' to name-keyed state (no Azure changes)"
+    terraform state mv 'azurerm_express_route_port.this' \
+      "azurerm_express_route_port.this[\"$CURRENT_NAME\"]"
+    STATE_ADDRESSES="$(terraform state list)"
+  fi
+  while IFS= read -r address; do
+    if [[ "$address" == 'azurerm_express_route_port.this["'* ]]; then
+      port_name="${address#*'["'}"
+      port_name="${port_name%'"]'}"
+      [[ "$port_name" =~ ^[A-Za-z0-9]([A-Za-z0-9._-]{0,78}[A-Za-z0-9_])?$ ]] \
+        || die "Invalid port name in state: $port_name"
+      PORT_NAMES+="\"$port_name\","
+    fi
+  done <<< "$STATE_ADDRESSES"
+fi
+PORT_NAMES="${PORT_NAMES%,}]"
+
 info "terraform plan"
 if [[ "$MODE" == "--destroy" ]]; then
-  terraform plan -destroy -input=false -out "$PLAN_FILE"
+  terraform plan -destroy -input=false -var "port_names=$PORT_NAMES" -out "$PLAN_FILE"
 else
-  terraform plan -input=false -var "name=$ERD_NAME" -out "$PLAN_FILE"
+  terraform plan -input=false -var "name=$ERD_NAME" -var "port_names=$PORT_NAMES" -out "$PLAN_FILE"
 fi
 
 if [[ "$MODE" == "--plan" ]]; then
@@ -106,7 +128,7 @@ if [[ "$MODE" == "--plan" ]]; then
 fi
 
 if [[ "$MODE" == "--destroy" ]]; then
-  warn "This DESTROYS the ExpressRoute Direct port and the resource group above."
+  warn "This DESTROYS ALL tracked ExpressRoute Direct ports and their shared resource group."
 else
   warn "Billing for the ExpressRoute Direct port starts as soon as it is created."
 fi

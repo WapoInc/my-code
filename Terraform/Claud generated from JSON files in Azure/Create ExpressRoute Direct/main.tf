@@ -10,7 +10,9 @@ resource "azurerm_resource_group" "this" {
 }
 
 resource "azurerm_express_route_port" "this" {
-  name                = var.name
+  for_each = toset(concat([var.name], var.port_names))
+
+  name                = each.value
   resource_group_name = azurerm_resource_group.this.name
   location            = azurerm_resource_group.this.location
   peering_location    = var.peering_location
